@@ -213,6 +213,37 @@ jobs:
           echo "쇼핑 조건: $(q 'or=(content->>section.is.null,content->>section.neq.info)')"
           echo "생활정보 조건: $(q 'content->>section=eq.info')"
 
+      # 노션 링크가 어디에 속하는지 (읽기 전용) — 커밋 메시지에 '노션위치:<32자리 ID>'
+      # 자동 발행 DB(쇼핑 글·일반 글) 안의 글인지, 따로 떨어진 페이지인지 본다. 제목·본문은 찍지 않는다 (로그 공개 대비)
+      - name: 노션 페이지 위치 확인
+        if: contains(github.event.head_commit.message, '노션위치:')
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          ID=$(printf '%s' "$MSG" | grep -o '노션위치:[0-9a-f-]*' | head -1 | cut -d: -f2 | tr -d '-')
+          [ ${#ID} -eq 32 ] || { echo "ID 형식이 이상해요: $ID"; exit 1; }
+          TOKEN=$(curl -s -m 20 "$SUPABASE_URL/rest/v1/shop_secrets?name=eq.NOTION_TOKEN&select=value" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r[0]["value"] if r else "")')
+          echo "::add-mask::$TOKEN"
+          for kind in pages databases data_sources; do
+            curl -s -m 20 -o "/tmp/n-$kind.json" -w "$kind %{http_code}\n" "https://api.notion.com/v1/$kind/$ID" \
+              -H "Authorization: Bearer $TOKEN" -H "Notion-Version: 2026-03-11"
+          done
+          python3 - <<'PY'
+          import json
+          for kind in ("pages", "databases", "data_sources"):
+              d = json.load(open(f"/tmp/n-{kind}.json"))
+              if d.get("object") == "error":
+                  print(f"[{kind}] 없음/권한 없음: {d.get('code')}"); continue
+              props = d.get("properties") or {}
+              st = props.get("상태") or {}
+              val = ((st.get("select") or st.get("status") or {}) or {}).get("name") if st else None
+              print(f"[{kind}] 찾음 · 부모: {json.dumps(d.get('parent'), ensure_ascii=False)} · 휴지통: {d.get('in_trash')}")
+              print(f"   '상태' 칸: {'있음' if st else '없음'} · 값: {val} · 칸 이름들: {list(props)[:15]}")
+          PY
+
       # 섹션 대기 글 1편만 지금 올리기 (사장님 요청 때 운영자가 수동으로) — 커밋 메시지에 '한편발행:info' 또는 '한편발행:shop'
       - name: 대기 글 1편만 지금 올리기
         if: contains(github.event.head_commit.message, '한편발행:')

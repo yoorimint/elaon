@@ -254,13 +254,13 @@ export default function AdminDashboardPage() {
   );
 }
 
-// 글별 조회수 (쇼핑·생활정보 글, 오늘 조회된 글만 — src/lib/post-view-calc.ts todayRows)
+// 글별 조회수 (쇼핑·생활정보·블로그 글, 오늘 조회된 글만 — src/lib/post-view-calc.ts todayRows)
 function PostViewsTable({ rows, error }: { rows: PostViewRow[]; error: string | null }) {
   const n = (v: number) => v.toLocaleString();
   return (
     <div className="mt-8 rounded-xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
       <div className="px-4 py-3 bg-neutral-50 dark:bg-neutral-900 text-sm font-semibold">
-        글별 조회수 (쇼핑·생활정보 · 오늘 조회된 글만)
+        글별 조회수 (쇼핑·생활정보·블로그 · 오늘 조회된 글만)
       </div>
       {error ? (
         <div className="px-4 py-8 text-center text-xs text-red-600">{error}</div>

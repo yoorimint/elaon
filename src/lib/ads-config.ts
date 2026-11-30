@@ -49,9 +49,14 @@ export function isInfoPostPath(path: string): boolean {
   return isPostPathIn("/info", path);
 }
 
+// 블로그 글 화면(/blog/글주소)도 공용 쿠팡 배너 대신 글 화면이 사주데이 바를 직접 띄운다 (2026-11-30). 목록(/blog)은 생활정보 목록처럼 공용 배너 그대로
+export function isBlogPostPath(path: string): boolean {
+  return isPostPathIn("/blog", path);
+}
+
 // 공용 하단 배너(CoupangBottomBanner)를 띄우지 않을 화면: 관리자 + 글 화면이 자기 바를 직접 띄우는 곳
 export function hidesSiteBottomBar(path: string): boolean {
-  return BOTTOM_BANNER_HIDDEN_PATHS.some((p) => path.startsWith(p)) || isShopPostPath(path) || isInfoPostPath(path);
+  return BOTTOM_BANNER_HIDDEN_PATHS.some((p) => path.startsWith(p)) || isShopPostPath(path) || isInfoPostPath(path) || isBlogPostPath(path);
 }
 
 // 상품 바 버튼 문구
@@ -65,7 +70,7 @@ export const INFO_GUIDE_BAR_LABEL = "📖 관련 구매 가이드";
 export const INFO_GUIDE_BAR_ENABLED = false;
 
 // 하단 고정 "사주데이" 이미지 바 (사장님의 다른 사이트로 보내는 자체 홍보 — SajudayBar).
-//  - 생활정보 글(2026-11-17), 주소모음 전체(/picks…, 2026-11-19) 사장님 결정
+//  - 생활정보 글(2026-11-17), 주소모음 전체(/picks…, 2026-11-19) 사장님 결정, 블로그 글(2026-11-30)
 // 이미지: public/img/sajuday-640.webp (사장님이 준 2172×724 원본을 640px WebP 로 줄임, 화면에는 가로 320px).
 // 주소 끝 utm_* 은 사주데이 쪽 방문 통계에서 eloan 의 어느 자리에서 넘어왔는지 구분하려는 것. 끄려면 enabled 를 false 로.
 export const SAJUDAY_BAR = {
@@ -76,7 +81,7 @@ export const SAJUDAY_BAR = {
   alt: "사주데이 — 내 사주가 알려주는 지금, 가장 좋은 선택은? 사주풀이 바로가기",
 } as const;
 
-export type SajudayBarMedium = "info_bottom" | "picks_bottom";
+export type SajudayBarMedium = "info_bottom" | "blog_bottom" | "picks_bottom";
 export const sajudayHref = (medium: SajudayBarMedium): string => `https://sajuday.kr/?utm_source=eloan&utm_medium=${medium}`;
 
 // 공용 쿠팡 배너 대신 사주데이 바를 띄울 화면 (앞부분 일치): 주소모음 전체

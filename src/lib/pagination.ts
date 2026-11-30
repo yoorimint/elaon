@@ -1,4 +1,4 @@
-// 목록 페이지 나누기 (쇼핑 /shop · 생활정보 /info 공용 순수 함수 — 외부 호출 없음, 테스트: scripts/cache-config.test.ts)
+// 목록 페이지 나누기 (쇼핑 /shop · 생활정보 /info · 블로그 /blog 공용 순수 함수 — 외부 호출 없음, 테스트: scripts/cache-config.test.ts)
 //  - 1페이지는 원래 주소(/shop), 2페이지부터 /shop/page/2 — 쿼리(?page=2)를 쓰면 화면이 캐시 없이 매번 그려져 서버 CPU 를 쓴다
 //  - 페이지마다 자기 주소를 canonical 로 (구글 권장: 1페이지로 몰지 않는다)
 

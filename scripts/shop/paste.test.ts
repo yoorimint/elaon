@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isManualContent, isManualPost, type ShopManualBlock, type ShopPost } from "@/lib/shop-post-types";
-import { BOTTOM_BANNER_HIDDEN_PATHS, hidesSiteBottomBar, isInfoPostPath, isShopPostPath } from "@/lib/ads-config";
+import { BOTTOM_BANNER_HIDDEN_PATHS, hidesSiteBottomBar, isBlogPostPath, isInfoPostPath, isShopPostPath, sajudayHref, showsSajudayBar } from "@/lib/ads-config";
 import { AUTO_PLACEMENT, inferTableColumns, nameHintOf, parsePastedDraft, reparseInto, tableFromText } from "@/lib/shop-paste";
 import {
   addTableColumn,
@@ -600,6 +600,24 @@ function main() {
     // 공용 배너는 판정 함수 하나로 숨긴다 (경로 조건을 컴포넌트에 따로 두지 않음)
     const banner = readFileSync(join(process.cwd(), "src", "components", "CoupangBottomBanner.tsx"), "utf8");
     assert.match(banner, /if \(hidesSiteBottomBar\(pathname\)\) return null;/);
+  });
+
+  // 2026-11-30 블로그: 글 화면은 공용 쿠팡 배너 대신 사주데이 바(자리 표시 blog_bottom), 목록은 생활정보 목록처럼 공용 배너 그대로
+  test("블로그 하단 바: 글 화면(/blog/글주소)만 공용 쿠팡 배너를 숨기고 사주데이 바(blog_bottom), 목록·N페이지는 공용 배너", () => {
+    assert.ok(isBlogPostPath("/blog/20261130-camping"));
+    for (const p of ["/blog", "/blog/", "/blog/rss.xml", "/blog/page/2", "/blogx/a", "/info/a"]) assert.ok(!isBlogPostPath(p), p);
+    assert.ok(hidesSiteBottomBar("/blog/20261130-camping"));
+    // 목록은 생활정보 목록과 같게 (둘 다 공용 배너, 사주데이 바 아님)
+    for (const p of ["/blog", "/blog/page/2", "/info", "/info/page/2"]) {
+      assert.ok(!hidesSiteBottomBar(p), p);
+      assert.ok(!showsSajudayBar(p), p);
+    }
+    assert.equal(sajudayHref("blog_bottom"), "https://sajuday.kr/?utm_source=eloan&utm_medium=blog_bottom");
+    // 글 화면 공용 컴포넌트의 블로그 바 설정 (쇼핑 글 바는 고르지 않음 — 생활정보 전용)
+    const page = readFileSync(join(process.cwd(), "src", "components", "SectionPostPage.tsx"), "utf8");
+    assert.match(page, /blog: \{ bottomBar: "blog_bottom", shopGuide: false \}/);
+    assert.match(page, /<SajudayBar medium=\{look\.bottomBar\} \/>/);
+    assert.ok(!/CoupangBottomBanner|ShopProductBottomBar/.test(page), "글 화면이 쿠팡 배너를 직접 띄우지 않음");
   });
 
   console.log(`\n${passed}개 통과`);

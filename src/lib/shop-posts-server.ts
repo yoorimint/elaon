@@ -1,5 +1,5 @@
 // 서버 컴포넌트용 공개 글 조회 (anon 키 → RLS 상 공개 글만 보임). 본문은 src/lib/shop-posts-public.ts (클라이언트를 받는 함수)
-// 섹션(쇼핑 /shop · 생활정보 /info)은 src/lib/post-section.ts — 섹션을 안 주면 쇼핑 (예전 호출 그대로)
+// 섹션(쇼핑 /shop · 생활정보 /info · 블로그 /blog)은 src/lib/post-section.ts — 섹션을 안 주면 쇼핑 (예전 호출 그대로)
 
 import { createServerClient } from "./supabase-server";
 import { inSection, type PostSection } from "./post-section";
@@ -27,7 +27,7 @@ export async function listPublishedPosts(limit = 100, section: PostSection = "sh
   return fetchPublishedPosts(createServerClient(), section, limit);
 }
 
-// 목록 화면 한 페이지 (/shop · /info 와 /page/N — src/components/SectionListPage.tsx)
+// 목록 화면 한 페이지 (/shop · /info · /blog 와 /page/N — src/components/SectionListPage.tsx)
 export async function listPublishedPage(section: PostSection, page: number) {
   return fetchPublishedPage(createServerClient(), section, page);
 }

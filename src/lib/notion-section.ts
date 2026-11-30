@@ -1,17 +1,21 @@
 // 노션 데이터베이스 ↔ 사이트 섹션 (순수 함수만 — 서버·관리자 화면·테스트 공용).
 //  - 쇼핑 글: 노션 "쇼핑 글" → /shop (2026-11-14~, 예전 그대로)
-//  - 일반 글: 노션 "일반 글" → 생활정보 /info (2026-11-17~ 사장님 결정). 같은 부모 페이지 아래, 칸 구성도 같다
-// 두 섹션은 같은 동기화 모듈(src/lib/notion-sync.ts runNotionSync)을 섹션만 바꿔 따로 돌린다.
+//  - 일반 글: 노션 "일반 글" → 생활정보 /info (2026-11-17~ 사장님 결정). 쇼핑 글과 같은 부모 페이지 아래, 칸 구성도 같다
+//  - 블로그 글: 노션 "블로그 글" → 블로그 /blog (2026-11-30~). 부모 페이지가 따로다 — 사장님 노션 "블로그" 페이지 (parentPageId)
+// 세 섹션은 같은 동기화 모듈(src/lib/notion-sync.ts runNotionSync)을 섹션만 바꿔 따로 돌린다.
 //
 // 상태·일정 저장 (SQL 마이그레이션 없이 기존 jsonb 칸 안에서 나눈다)
-//  - shop_config.notion_sync: 쇼핑은 예전처럼 맨 위 키 그대로(lastRun·queue·publishSlot …), 일반 글은 하위 키 info 안에 같은 모양
-//  - shop_config.notion_schedule: 쇼핑은 맨 위 {hours, perRun, days?} 그대로, 일반 글은 notion_schedule.info = {hours, perRun, days?}
+//  - shop_config.notion_sync: 쇼핑은 예전처럼 맨 위 키 그대로(lastRun·queue·publishSlot …), 다른 섹션은 하위 키(info·blog) 안에 같은 모양
+//  - shop_config.notion_schedule: 쇼핑은 맨 위 {hours, perRun, days?} 그대로, 다른 섹션은 notion_schedule.<섹션> = {hours, perRun, days?}
 //    (days = 발행 요일, 매일이면 칸 없음 — src/lib/notion-schedule.ts)
 //  한 섹션을 저장할 때는 다른 섹션 몫을 그대로 두고 자기 몫만 바꾼다 (withSectionState·withSectionSchedule)
 
 import { NOTION_DB_TITLE, type NotionSyncState, type NotionSyncSummary } from "./notion-shop";
-import { DEFAULT_INFO_SCHEDULE, DEFAULT_NOTION_SCHEDULE, normalizeSchedule, type NotionSchedule } from "./notion-schedule";
-import type { PostSection } from "./post-section";
+import { DEFAULT_BLOG_SCHEDULE, DEFAULT_INFO_SCHEDULE, DEFAULT_NOTION_SCHEDULE, normalizeSchedule, type NotionSchedule } from "./notion-schedule";
+import { TAGGED_SECTIONS, type PostSection, type TaggedSection } from "./post-section";
+
+// 사장님 노션 "블로그" 페이지 ("블로그 글" 데이터베이스를 이 아래에 만든다. 안에 "글쓰기 기준" 등 하위 페이지가 이미 있다)
+export const BLOG_PARENT_PAGE_ID = "40d7c350-4e17-8015-b19e-e0dd21b76b49";
 
 export type NotionSectionSpec = {
   section: PostSection;
@@ -21,15 +25,25 @@ export type NotionSectionSpec = {
   //  (사장님이 노션에서 페이지를 다른 데이터베이스로 옮겨도 두 글이 한 줄을 같이 쓰지 않게)
   pairPrefix: string;
   defaultSchedule: NotionSchedule;
+  // 데이터베이스를 찾고 만들 노션 부모 페이지. 없으면 공통 부모 페이지 (notion-sync-store.ts parentPageId)
+  parentPageId?: string;
 };
 
 export const NOTION_SECTIONS: Record<PostSection, NotionSectionSpec> = {
   shop: { section: "shop", dbTitle: NOTION_DB_TITLE, dbIcon: "🛒", pairPrefix: "notion:", defaultSchedule: DEFAULT_NOTION_SCHEDULE },
   info: { section: "info", dbTitle: "일반 글", dbIcon: "📝", pairPrefix: "notion-info:", defaultSchedule: DEFAULT_INFO_SCHEDULE },
+  blog: {
+    section: "blog",
+    dbTitle: "블로그 글",
+    dbIcon: "✍️",
+    pairPrefix: "notion-blog:",
+    defaultSchedule: DEFAULT_BLOG_SCHEDULE,
+    parentPageId: BLOG_PARENT_PAGE_ID,
+  },
 };
 
 // 하위 키로 저장하는 섹션 (쇼핑 말고 전부)
-const SUB_SECTIONS = (Object.keys(NOTION_SECTIONS) as PostSection[]).filter((s) => s !== "shop");
+const SUB_SECTIONS = TAGGED_SECTIONS;
 
 const asObject = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
@@ -42,7 +56,7 @@ function shopPart(column: unknown): Record<string, unknown> {
 
 // ---------- 동기화 상태 (shop_config.notion_sync) ----------
 
-export type NotionSyncColumn = NotionSyncState & { info?: NotionSyncState };
+export type NotionSyncColumn = NotionSyncState & Partial<Record<TaggedSection, NotionSyncState>>;
 
 export function sectionState(column: unknown, section: PostSection): NotionSyncState {
   return (section === "shop" ? shopPart(column) : asObject(asObject(column)[section])) as NotionSyncState;
@@ -77,18 +91,19 @@ export function withSectionSchedule(column: unknown, section: PostSection, sched
 }
 
 // ---------- 사이트 API 응답 (POST /api/shop/notion-sync) ----------
-// 쇼핑 결과는 예전처럼 맨 위에 (예전 화면·운영 점검이 그대로 읽게), 일반 글 결과는 info 에
-export type NotionSyncResponse = NotionSyncSummary & { info?: NotionSyncSummary };
+// 쇼핑 결과는 예전처럼 맨 위에 (예전 화면·운영 점검이 그대로 읽게), 다른 섹션 결과는 하위 키(info·blog)에
+export type NotionSyncResponse = NotionSyncSummary & Partial<Record<TaggedSection, NotionSyncSummary>>;
 
 export function combineSummaries(by: Partial<Record<PostSection, NotionSyncSummary>>): NotionSyncResponse {
   const shop = by.shop ?? { at: new Date().toISOString(), trigger: "admin", published: 0, updated: 0, unpublished: 0, failed: 0, unchanged: 0, remaining: 0, items: [] };
-  return { ...shop, ...(by.info ? { info: by.info } : {}) };
+  const others = Object.fromEntries(SUB_SECTIONS.filter((s) => by[s]).map((s) => [s, by[s]]));
+  return { ...shop, ...others };
 }
 
-// 응답에서 섹션 결과 꺼내기 (예전 서버 응답이면 일반 글은 없음)
+// 응답에서 섹션 결과 꺼내기 (예전 서버 응답이면 다른 섹션은 없음)
 export function summaryOf(res: NotionSyncResponse, section: PostSection): NotionSyncSummary | undefined {
-  if (section === "info") return res.info;
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { info, ...shop } = res;
-  return shop;
+  if (section !== "shop") return res[section];
+  const shop: Record<string, unknown> = { ...res };
+  for (const s of SUB_SECTIONS) delete shop[s];
+  return shop as NotionSyncSummary;
 }

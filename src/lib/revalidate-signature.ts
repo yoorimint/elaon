@@ -3,6 +3,7 @@
 // 서명 = "<시각ms>.<hex>" — 5분 지난 서명은 받지 않는다.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { TaggedSection } from "./post-section";
 
 const MAX_AGE_MS = 5 * 60 * 1000;
 
@@ -24,7 +25,7 @@ export function verifyRevalidate(secret: string, slugs: string[], signature: str
 // 스크립트(GitHub Actions)에서 사이트에 "쇼핑 화면 새로 만들기" 요청 → 결과를 한 줄 글로 돌려준다 (로그용).
 // 글 화면은 하루, 목록·RSS 는 1시간 캐시라, 글을 공개·삭제한 스크립트는 꼭 이걸 불러야 바로 반영된다.
 // siteUrl 기본값은 SITE_URL 환경변수(없으면 운영 주소), fetchImpl 은 테스트용 (기본: 전역 fetch)
-// section: 생활정보 글이면 "info" (/info 화면을 새로 만든다). 없으면 쇼핑 — 예전 요청과 같은 본문
+// section: 생활정보 글이면 "info", 블로그 글이면 "blog" (그 섹션 화면을 새로 만든다). 없으면 쇼핑 — 예전 요청과 같은 본문
 export async function requestShopRevalidate(
   secret: string,
   slugs: string[],
@@ -32,7 +33,7 @@ export async function requestShopRevalidate(
     siteUrl = (process.env.SITE_URL ?? "https://www.eloan.kr").replace(/\/$/, ""),
     fetchImpl = fetch,
     section,
-  }: { siteUrl?: string; fetchImpl?: typeof fetch; section?: "info" } = {},
+  }: { siteUrl?: string; fetchImpl?: typeof fetch; section?: TaggedSection } = {},
 ): Promise<string> {
   if (!slugs.length) return "화면 갱신 요청: 바뀐 글 없음";
   const res = await fetchImpl(`${siteUrl}/api/shop/revalidate`, {

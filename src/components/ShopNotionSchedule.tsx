@@ -2,7 +2,7 @@
 
 // 관리자 📒 노션 탭 "발행 일정": 노션에서 '발행'으로 바꾼 새 글을 한국시간 무슨 요일·몇 시에, 한 번에 몇 편씩 공개할지.
 // 요일을 하나도 안 고르면 매일 (요일 추가 전 저장값도 매일로 읽힘).
-// 섹션마다 하나씩 (쇼핑 글: shop_config.notion_schedule 맨 위, 일반 글: notion_schedule.info — src/lib/notion-section.ts).
+// 섹션마다 하나씩 (쇼핑 글: shop_config.notion_schedule 맨 위, 일반 글: notion_schedule.info, 블로그 글: notion_schedule.blog — src/lib/notion-section.ts).
 // 예약 실행(서버 crontab 매시 2분 — scripts/server/notion-cron.sh)이 이 설정을 읽어 발행 시각에만 새 글을 공개한다 — 규칙은 src/lib/notion-schedule.ts 주석.
 
 import { useEffect, useState } from "react";
@@ -45,7 +45,7 @@ export function ShopNotionSchedule({
 }: {
   section: PostSection;
   schedule: NotionSchedule | null | undefined; // undefined = 저장 칸 없음 (supabase/shop-notion-cron.sql 미실행), null = 설정을 아직 못 읽음
-  onSaved: (column: NonNullable<ShopConfig["notion_schedule"]>) => void; // 저장한 칸 전체 (두 섹션 몫)
+  onSaved: (column: NonNullable<ShopConfig["notion_schedule"]>) => void; // 저장한 칸 전체 (모든 섹션 몫)
 }) {
   const spec = NOTION_SECTIONS[section];
   const saved = schedule ?? spec.defaultSchedule;

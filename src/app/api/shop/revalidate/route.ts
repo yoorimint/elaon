@@ -1,4 +1,4 @@
-// POST /api/shop/revalidate  { slug } 또는 { slugs: [...] }, 선택 { section: "info" } (없으면 쇼핑)
+// POST /api/shop/revalidate  { slug } 또는 { slugs: [...] }, 선택 { section: "info" | "blog" } (없거나 모르는 값이면 쇼핑)
 // 글을 발행·비공개·삭제한 직후 목록·글 화면·RSS·사이트맵을 바로 새로 만든다.
 // section 은 어느 화면을 새로 만들지만 정한다 (서명에 안 들어감 — 캐시만 새로 만드는 일이라 바꿔 보내도 해가 없다).
 // 인증 (둘 중 하나)
@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bearerToken, isAdminToken } from "@/lib/admin-token";
 import { verifyRevalidate } from "@/lib/revalidate-signature";
+import { parsePostSection } from "@/lib/post-section";
 import { isSlug, revalidateSection } from "@/lib/shop-revalidate";
 
 export const runtime = "nodejs";
@@ -29,6 +30,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  revalidateSection(body.section === "info" ? "info" : "shop", slugs);
+  revalidateSection(parsePostSection(body.section) ?? "shop", slugs);
   return NextResponse.json({ ok: true });
 }

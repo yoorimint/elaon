@@ -5,7 +5,7 @@ import { supabase } from "./supabase";
 import type { NotionSyncColumn } from "./notion-section";
 import { withSectionSchedule } from "./notion-section";
 import type { NotionSchedule } from "./notion-schedule";
-import type { PostSection } from "./post-section";
+import type { PostSection, TaggedSection } from "./post-section";
 
 export type PublishMode = "review" | "auto";
 
@@ -43,11 +43,11 @@ export type ShopConfig = {
   key_check: Partial<Record<ApiKeyGroupId, KeyCheckResult>>;
   key_check_at: string | null;
   // 노션 동기화 상태 (supabase/shop-notion.sql 실행 전에는 없음)
-  // 쇼핑 상태는 맨 위, 일반 글(생활정보) 상태는 .info — src/lib/notion-section.ts
+  // 쇼핑 상태는 맨 위, 일반 글(생활정보) 상태는 .info, 블로그 글 상태는 .blog — src/lib/notion-section.ts
   notion_sync?: NotionSyncColumn | null;
   // 노션 발행 일정 (supabase/shop-notion-cron.sql 실행 전에는 없음). 저장된 값은 sectionSchedule(src/lib/notion-section.ts)로 읽는다
-  // 쇼핑 일정은 맨 위 {hours, perRun, days?}, 일반 글 일정은 .info — 읽기는 sectionSchedule
-  notion_schedule?: (NotionSchedule & { info?: NotionSchedule }) | null;
+  // 쇼핑 일정은 맨 위 {hours, perRun, days?}, 일반 글 일정은 .info, 블로그 글 일정은 .blog — 읽기는 sectionSchedule
+  notion_schedule?: (NotionSchedule & Partial<Record<TaggedSection, NotionSchedule>>) | null;
   updated_at: string;
 };
 

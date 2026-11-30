@@ -13,7 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 import { isManualContent, ownPhoto, withPhoto, type PhotoSpot, type ShopPostContent, type ShopPostInputProduct } from "@/lib/shop-post-types";
 import { lintPost } from "./qa";
 import { requestShopRevalidate } from "@/lib/revalidate-signature";
-import { SECTION_META, sectionOf } from "@/lib/post-section";
+import { POST_SECTIONS, SECTION_META, bySection, sectionOf } from "@/lib/post-section";
 
 const REQUEST_FILE = ".github/shop-maintain-request";
 
@@ -52,7 +52,7 @@ async function listPosts(): Promise<void> {
     .order("created_at", { ascending: false });
   if (error) throw new Error(`목록 읽기 실패: ${error.message}`);
   const rows = (data ?? []) as Row[];
-  console.log(`📋 글 ${rows.length}개 (최신순 · 생활정보 글은 [생활정보] 표시)`);
+  console.log(`📋 글 ${rows.length}개 (최신순 · 생활정보·블로그 글은 [섹션 이름] 표시)`);
   for (const r of rows) {
     const qa = r.content?.qa;
     const verdict = qa?.passed === true ? "합격" : qa?.passed === false ? "미달" : qa ? "판정없음" : "검수없음";
@@ -66,28 +66,36 @@ async function listPosts(): Promise<void> {
     const files = await sb.storage.from("shop-images").list(r.id);
     const uploaded = files.error ? "?" : (files.data ?? []).length;
     console.log(
-      `- ${sectionOf(r.content) === "info" ? `[${SECTION_META.info.name}] ` : ""}${r.slug} | ${r.status} | ${r.created_at.slice(0, 16)} | ${verdict} 남은문제 ${left} | ${links} | 사진 저장 ${saved}·파일 ${uploaded} | ${r.title}`,
+      `- ${sectionTag(r.content)}${r.slug} | ${r.status} | ${r.created_at.slice(0, 16)} | ${verdict} 남은문제 ${left} | ${links} | 사진 저장 ${saved}·파일 ${uploaded} | ${r.title}`,
     );
     for (const x of (qa?.remaining ?? []).slice(0, 3)) console.log(`    · ${x.slice(0, 140)}`);
   }
 }
 
+// 목록 줄 앞 섹션 표시: 쇼핑 글은 없음(예전 그대로), 다른 섹션은 "[생활정보] "·"[블로그] "
+function sectionTag(content: unknown): string {
+  const section = sectionOf(content);
+  return section === "shop" ? "" : `[${SECTION_META[section].name}] `;
+}
+
 async function deletePosts(slugs: string[]): Promise<void> {
-  const deleted: string[] = [];
-  const deletedInfo: string[] = []; // 생활정보 글 (/info 화면을 새로 만든다)
+  // 지운 글을 섹션별로 모아 그 섹션 화면을 새로 만든다 (/shop·/info·/blog)
+  const deleted = bySection<string[]>(() => []);
   for (const slug of slugs) {
     const { data, error } = await sb.from("shop_posts").delete().eq("slug", slug).select("slug,title,status,section:content->>section");
     if (error) console.error(`❌ ${slug}: 삭제 실패 — ${error.message}`);
     else if (!data?.length) console.warn(`⚠ ${slug}: 그런 글 없음`);
     else {
       console.log(`🗑 삭제: ${slug} (${data[0].status}) ${data[0].title}`);
-      (sectionOf({ section: data[0].section }) === "info" ? deletedInfo : deleted).push(slug);
+      deleted[sectionOf({ section: data[0].section })].push(slug);
     }
   }
   // 사이트 글 화면은 하루 캐시라, 지운 글이 바로 사라지게 갱신 요청
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  if (deleted.length) console.log(await requestShopRevalidate(key, deleted));
-  if (deletedInfo.length) console.log(await requestShopRevalidate(key, deletedInfo, { section: "info" }));
+  for (const section of POST_SECTIONS) {
+    const done = deleted[section];
+    if (done.length) console.log(await requestShopRevalidate(key, done, section === "shop" ? {} : { section }));
+  }
 }
 
 // 사진 파일 이름: "{상품 번호}-{자리}-{시각}.jpg" (예전 형식 "{상품 번호}-{시각}.jpg" 는 대표 사진)

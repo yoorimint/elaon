@@ -4,7 +4,7 @@
 import { supabase } from "./supabase";
 import { sanitizeManualInput, type ManualPostInput } from "./shop-manual";
 import type { NotionSyncResponse } from "./notion-section";
-import { whereSection } from "./post-section";
+import { whereSection, type PostSection, type TaggedSection } from "./post-section";
 import { fetchPublishedForAdmin, type SectionAdminRow } from "./shop-posts-public";
 import type { ShopPost, ShopPostInputProduct, ShopPostQa, ShopPostRunInfo, ShopPostStatus } from "./shop-post-types";
 
@@ -15,7 +15,7 @@ export type AdminPostRow = Pick<ShopPost, "id" | "slug" | "title" | "status" | "
   notion_url?: string | null; // 노션에서 온 글이면 노션 페이지 주소 (content.notion.url)
 };
 
-// 관리자 쇼핑 글 목록: 쇼핑 글만 (생활정보 글은 노션 "일반 글"에서만 관리 — src/lib/post-section.ts)
+// 관리자 쇼핑 글 목록: 쇼핑 글만 (생활정보·블로그 글은 노션 "일반 글"·"블로그 글"에서만 관리 — src/lib/post-section.ts)
 export async function listAllPosts(limit = 100): Promise<AdminPostRow[]> {
   const { data, error } = await whereSection(
     supabase
@@ -111,7 +111,7 @@ export async function refreshShopPages(slug: string): Promise<void> {
 }
 
 // 관리자 📒 노션 탭 버튼: 서버가 관리자 확인 후 동기화 모듈을 돌리고 결과 요약을 돌려준다 (src/app/api/shop/notion-sync)
-// 쇼핑 글·일반 글 두 섹션을 같이 돈다 (응답: 쇼핑 결과 + info 에 일반 글 결과)
+// 쇼핑 글·일반 글·블로그 글 세 섹션을 같이 돈다 (응답: 쇼핑 결과 + info 에 일반 글, blog 에 블로그 글 결과)
 // mode: "updates" = 수정만 지금 반영(새 글 0편), "all" = 대기 글까지 전부 지금 올리기
 export async function syncFromNotion(mode: "updates" | "all"): Promise<NotionSyncResponse> {
   const res = await fetch("/api/shop/notion-sync", {
@@ -125,7 +125,7 @@ export async function syncFromNotion(mode: "updates" | "all"): Promise<NotionSyn
 }
 
 // 관리자 📒 노션 탭 "1편만 지금 올리기": 그 섹션 대기열 맨 앞 1편만 발행 일정과 상관없이 공개 (다른 섹션은 안 돔)
-export async function publishOneFromNotion(section: "shop" | "info"): Promise<NotionSyncResponse> {
+export async function publishOneFromNotion(section: PostSection): Promise<NotionSyncResponse> {
   const res = await fetch("/api/shop/notion-sync", {
     method: "POST",
     headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
@@ -163,7 +163,7 @@ export async function updatePostProducts(id: string, patches: ProductPatch[]): P
   if (!data?.length) throw new Error("저장 안 됨 — 관리자 로그인 상태를 확인하세요");
 }
 
-// 관리자 "📰 생활정보 글" 탭: 공개된 생활정보 글만 (조회수 보기용 — 글 고치기는 노션에서)
-export function listPublishedInfoPosts(limit = 200): Promise<SectionAdminRow[]> {
-  return fetchPublishedForAdmin(supabase, "info", limit);
+// 관리자 "📰 생활정보 글"·"✍️ 블로그 글" 탭: 그 섹션의 공개된 글만 (조회수 보기용 — 글 고치기는 노션에서)
+export function listPublishedSectionPosts(section: TaggedSection, limit = 200): Promise<SectionAdminRow[]> {
+  return fetchPublishedForAdmin(supabase, section, limit);
 }

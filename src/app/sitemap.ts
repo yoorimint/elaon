@@ -3,7 +3,7 @@ import { createServerClient } from "@/lib/supabase-server";
 import { PICK_CATEGORIES, listHubs } from "@/lib/picks";
 import { CHECKLISTS } from "@/lib/checklists";
 import { COMPARISONS } from "@/lib/comparisons";
-import { SECTION_META, sectionPostPath, type PostSection } from "@/lib/post-section";
+import { POST_SECTIONS, SECTION_META, sectionPostPath, type PostSection } from "@/lib/post-section";
 import { fetchPublishedSlugs } from "@/lib/shop-posts-public";
 
 const SITE = "https://www.eloan.kr";
@@ -51,7 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
 
-  // 쇼핑·생활정보 글도 색인에 노출 (주식·코인 도구, 커뮤니티는 2026-11 제거 → 410: src/lib/removed-routes.mjs).
+  // 쇼핑·생활정보·블로그 글도 색인에 노출 (주식·코인 도구, 커뮤니티는 2026-11 제거 → 410: src/lib/removed-routes.mjs).
   // 섹션마다 따로 조회 — 한 테이블이라 섹션 조건(src/lib/post-section.ts)이 없으면 글이 다른 주소로 섞인다.
   // 섹션 하나가 실패해도 나머지는 그대로 (sitemap 자체가 깨지지 않게)
   try {
@@ -68,7 +68,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         })),
       ];
     };
-    return [...staticRoutes, ...(await sectionRoutes("shop")), ...(await sectionRoutes("info"))];
+    // 섹션 순서 그대로 (쇼핑 → 생활정보 → 블로그 — POST_SECTIONS)
+    const perSection = await Promise.all(POST_SECTIONS.map(sectionRoutes));
+    return [...staticRoutes, ...perSection.flat()];
   } catch {
     // DB 연결 자체가 안 되면 정적 경로만이라도 반환
     return staticRoutes;

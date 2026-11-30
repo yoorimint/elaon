@@ -10,6 +10,8 @@ import { dirname, join, relative } from "node:path";
 import { requestShopRevalidate, verifyRevalidate } from "@/lib/revalidate-signature";
 import { GONE_PREFIXES, MOVED } from "@/lib/removed-routes.mjs";
 import { LIST_PAGE_SIZE, pageHref, pageRange, pageWindow, parsePageNumber, totalPages } from "@/lib/pagination";
+import { POST_SECTIONS } from "@/lib/post-section";
+import { revalidateTargets } from "@/lib/shop-revalidate";
 
 const ROOT = join(__dirname, "..");
 const APP = join(ROOT, "src", "app");
@@ -134,18 +136,66 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     for (const m of MOVED) assert.ok(!GONE_PREFIXES.some((g) => m.source === g || m.source.startsWith(g + "/")), m.source);
   });
 
-  // 생활정보(/info, 2026-11-17~): shop_posts 를 쇼핑과 같이 써서 slug 가 같은 공간 — 다른 섹션 글이 열리면 안 된다
-  await test("쇼핑·생활정보 글 화면은 자기 섹션 글만 연다 (다른 섹션 글이면 notFound), 메뉴·사이트맵·RSS 에 생활정보", () => {
-    for (const [file, section] of [["src/app/shop/[slug]/page.tsx", "shop"], ["src/app/info/[slug]/page.tsx", "info"]] as const) {
-      const src = read(join(ROOT, ...file.split("/")));
-      assert.match(src, new RegExp(`lookupPublishedPost\\([^,]+, "${section}"\\)`), file);
-      assert.match(src, /otherSection[^\n]*\)\s*notFound\(\)/, file);
+  // 생활정보(/info, 2026-11-17~)·블로그(/blog, 2026-11-30~): shop_posts 를 쇼핑과 같이 써서 slug 가 같은 공간 — 다른 섹션 글이 열리면 안 된다
+  await test("쇼핑·생활정보·블로그 글 화면은 자기 섹션 글만 연다 (다른 섹션 글이면 notFound), 메뉴·사이트맵·RSS 에 모든 섹션", () => {
+    const shop = read(join(APP, "shop", "[slug]", "page.tsx"));
+    assert.match(shop, /lookupPublishedPost\([^,]+, "shop"\)/);
+    assert.match(shop, /otherSection[^\n]*\)\s*notFound\(\)/);
+    // 생활정보·블로그 글 화면은 공용 컴포넌트가 섹션을 받아 확인한다 — 라우트는 자기 섹션 이름을 넘긴다
+    const shared = read(join(ROOT, "src", "components", "SectionPostPage.tsx"));
+    assert.match(shared, /lookupPublishedPost\(slug, section\)/);
+    assert.match(shared, /otherSection[^\n]*\)\)\s*notFound\(\)/);
+    for (const s of ["info", "blog"]) {
+      const route = read(join(APP, s, "[slug]", "page.tsx"));
+      assert.match(route, new RegExp(`<SectionPostPage slug=\\{params\\.slug\\} section="${s}" />`), s);
+      assert.match(route, new RegExp(`sectionPostMetadata\\(params\\.slug, "${s}"\\)`), s);
     }
-    assert.match(read(join(ROOT, "src", "components", "Header.tsx")), /href: "\/info", label: "생활정보"/);
-    assert.match(read(join(ROOT, "src", "app", "sitemap.ts")), /sectionRoutes\("info"\)/);
+    const header = read(join(ROOT, "src", "components", "Header.tsx"));
+    assert.match(header, /href: "\/info", label: "생활정보"/);
+    assert.match(header, /href: "\/blog", label: "블로그"/);
+    assert.deepEqual([...POST_SECTIONS], ["shop", "info", "blog"]);
+    // 사이트맵·RSS 는 섹션 목록(POST_SECTIONS)을 돌아 섹션마다 따로 조회한다 (새 섹션이 저절로 들어감)
+    assert.match(read(join(APP, "sitemap.ts")), /POST_SECTIONS\.map\(sectionRoutes\)/);
     // 2026-11-18: 사이트맵이 빌드 때 한 번만 만들어져 새 글이 빠지던 문제 — 시간 기준 갱신(1시간)을 꼭 둔다
-    assert.match(read(join(ROOT, "src", "app", "sitemap.ts")), /^export const revalidate = 3600;$/m);
-    assert.match(read(join(ROOT, "src", "app", "rss.xml", "route.ts")), /postsOf\("info"\)/);
+    assert.match(read(join(APP, "sitemap.ts")), /^export const revalidate = 3600;$/m);
+    assert.match(read(join(APP, "rss.xml", "route.ts")), /POST_SECTIONS\.map\(postsOf\)/);
+    // 쇼핑 전용 RSS(/shop/rss.xml)는 쇼핑 글만 (기본 섹션 = 쇼핑)
+    assert.ok(!/"blog"|"info"/.test(read(join(APP, "shop", "rss.xml", "route.ts"))));
+  });
+
+  // 블로그 화면 (2026-11-30): 목록·N페이지·글 화면 모두 ISR, 발행 때 다시 만들 목록
+  await test("블로그: /blog·/blog/page/[n]·/blog/[slug] 가 ISR 로 캐시되고, 발행 때 /blog·N페이지·글 화면·RSS·사이트맵을 다시 만든다", () => {
+    const list = read(join(APP, "blog", "page.tsx"));
+    assert.match(list, /export const revalidate = 3600;/);
+    assert.match(list, /<SectionListPage section="blog" page=\{1\} \/>/);
+    const post = read(join(APP, "blog", "[slug]", "page.tsx"));
+    assert.match(post, /export const revalidate = 86400;/);
+    assert.match(post, /export function generateStaticParams/);
+    assert.ok(!/searchParams|cookies\(\)|headers\(\)/.test(post));
+    assert.deepEqual(revalidateTargets("blog", ["a-b", "../bad"]), {
+      paths: ["/blog", "/blog/a-b", "/rss.xml", "/sitemap.xml"],
+      routes: ["/blog/page/[n]"],
+    });
+    // 블로그 글이 바뀌어도 쇼핑·생활정보 화면은 그대로, 쇼핑 글이 바뀌어도 블로그 글 화면은 그대로 (블로그는 쇼핑 글 바가 없음)
+    assert.ok(!revalidateTargets("shop", []).routes.some((r) => r.startsWith("/blog")));
+    assert.deepEqual(revalidateTargets("info", ["x"]), { paths: ["/info", "/info/x", "/rss.xml", "/sitemap.xml"], routes: ["/info/page/[n]"] });
+    assert.deepEqual(revalidateTargets("shop", ["x"]).paths, ["/", "/shop", "/shop/rss.xml", "/shop/x", "/rss.xml", "/sitemap.xml"]);
+    // 관리자 버튼·스크립트의 화면 갱신 요청도 블로그 섹션을 받는다 (모르는 값은 쇼핑)
+    assert.match(read(join(APP, "api", "shop", "revalidate", "route.ts")), /revalidateSection\(parsePostSection\(body\.section\) \?\? "shop", slugs\)/);
+  });
+
+  await test("스크립트 화면 갱신 요청: 블로그 글이면 section blog 를 같이 보낸다 (쇼핑이면 예전 본문 그대로)", async () => {
+    const bodies: string[] = [];
+    const ok = (async (_url: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      return { ok: true, status: 200 } as Response;
+    }) as unknown as typeof fetch;
+    await requestShopRevalidate("key", ["a"], { fetchImpl: ok, section: "blog" });
+    await requestShopRevalidate("key", ["a"], { fetchImpl: ok });
+    assert.deepEqual(bodies.map((b) => JSON.parse(b)), [{ slugs: ["a"], section: "blog" }, { slugs: ["a"] }]);
+    for (const f of ["notion-sync.ts", "maintain.ts"]) {
+      assert.match(read(join(ROOT, "scripts", "shop", f)), /section === "shop" \? \{\} : \{ section \}/, f);
+    }
   });
 
   await test("헤더 메뉴·사이트맵·RSS·홈에 제거한 경로 링크가 없다", () => {
@@ -288,7 +338,7 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
   });
 
   await test("목록 2페이지부터도 캐시되고, 발행 때 같이 새로 만든다", () => {
-    for (const s of ["shop", "info"]) {
+    for (const s of ["shop", "info", "blog"]) {
       const route = read(join(APP, s, "page", "[n]", "page.tsx"));
       assert.match(route, /export const revalidate = 3600;/, `${s}/page/[n] 캐시`);
       assert.match(route, /generateStaticParams/, `${s}/page/[n] 는 searchParams 없이 경로로 (동적 렌더링 방지)`);

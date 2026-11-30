@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createNotionClient, NotionError } from "@/lib/notion-api";
 import {
   NOTION_CONVERT_VERSION,
+  NOTION_PARENT_PAGE_ID,
   PROP,
   applyImages,
   convertNotionBlocks,
@@ -49,6 +50,7 @@ import {
   ROUTE_SECTION_BUDGET_MS,
   ROUTE_TIME_BUDGET_MS,
   loadNotionSchedule,
+  parentPageId,
   parseAdminSyncMode,
   parsePublishOne,
   routeSyncOptions,
@@ -61,6 +63,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { COMPRESS_VERSION } from "@/lib/image-compress";
 import {
+  DEFAULT_BLOG_SCHEDULE,
   DEFAULT_INFO_SCHEDULE,
   DEFAULT_NOTION_SCHEDULE,
   daysLabel,
@@ -84,6 +87,7 @@ import { ShopManualArticle } from "@/components/ShopManualArticle";
 import { autoDescription, publishProblems, sanitizeManualInput } from "@/lib/shop-manual";
 import { flattenBlocks, type ManualShopPost, type ShopManualBlock } from "@/lib/shop-post-types";
 import {
+  BLOG_PARENT_PAGE_ID,
   NOTION_SECTIONS,
   combineSummaries,
   sectionSchedule,
@@ -92,7 +96,18 @@ import {
   withSectionSchedule,
   withSectionState,
 } from "@/lib/notion-section";
-import { POST_SECTIONS, inSection, sectionOf, sectionPostPath, whereSection, type PostSection } from "@/lib/post-section";
+import {
+  POST_SECTIONS,
+  SECTION_OR_FILTER,
+  TAGGED_SECTIONS,
+  inSection,
+  parsePostSection,
+  sectionField,
+  sectionOf,
+  sectionPostPath,
+  whereSection,
+  type PostSection,
+} from "@/lib/post-section";
 import {
   fetchPublishedBySlug,
   fetchPublishedForAdmin,
@@ -173,6 +188,13 @@ function infoPage(id: string, o: Parameters<typeof page>[1] = {}): NPage {
   return p;
 }
 
+// 노션 "블로그 글" 데이터베이스 페이지 (목업 data source ds-blog)
+function blogPage(id: string, o: Parameters<typeof page>[1] = {}): NPage {
+  const p = page(id, o);
+  p.parent = { type: "data_source_id", data_source_id: "ds-blog", database_id: "db-ds-blog" };
+  return p;
+}
+
 const types = (bs: ShopManualBlock[]) => bs.map((b) => b.type);
 
 // ---------- 목업 노션 (메모리) ----------
@@ -193,15 +215,16 @@ function resignFiles(blocks: NBlock[]) {
 // honorFilter=false: "바뀐 글만" 조회에도 전부 돌려준다 (필터는 줄이기용일 뿐, 더 받아도 판단이 맞아야 함 — 예전 테스트 그대로 유지)
 // signFiles: 본문을 가져올 때마다 노션 파일 사진 주소의 서명을 새로 붙인다 (실제 노션처럼)
 // 데이터베이스 이름 → 목업 data source ("쇼핑 글" = ds-1 — 예전 테스트 그대로, "일반 글" = ds-info). 페이지는 parent.data_source_id 로 나뉜다
-const MOCK_DS: Record<string, string> = { "쇼핑 글": "ds-1", "일반 글": "ds-info" };
+const MOCK_DS: Record<string, string> = { "쇼핑 글": "ds-1", "일반 글": "ds-info", "블로그 글": "ds-blog" };
 
 function mockNotion(clock: () => number, o: { honorFilter?: boolean; signFiles?: boolean } = {}) {
   const pages = new Map<string, { page: NPage; blocks: NBlock[] }>();
-  const calls = { blockTree: 0, updatePage: 0, created: 0, queries: [] as (string | undefined)[], databases: [] as string[] };
+  const calls = { blockTree: 0, updatePage: 0, created: 0, queries: [] as (string | undefined)[], databases: [] as string[], parents: [] as string[] };
   const port: NotionPort = {
-    async ensureDatabase(_parent, _known, db) {
+    async ensureDatabase(parent, _known, db) {
       const title = db?.title ?? "쇼핑 글";
       calls.databases.push(title);
+      calls.parents.push(parent);
       const ds = MOCK_DS[title] ?? "ds-other";
       return { databaseId: ds === "ds-1" ? "db-1" : `db-${ds}`, dataSourceId: ds, databaseUrl: `https://www.notion.so/${ds}`, created: false };
     },
@@ -350,20 +373,43 @@ function pickColumn(row: FakeRow, spec: string): [string, unknown] {
 // 조건 칸 값: "칸" 또는 JSON 경로 "content->>section" (pickColumn 과 같은 규칙)
 const colValue = (r: FakeRow, col: string) => pickColumn(r, col)[1];
 
-// PostgREST or 조건 "a.is.null,b.neq.x,c.eq.y" (쓰는 연산자만)
+// PostgREST or 조건 "a.is.null,b.neq.x,c.eq.y,d.not.in.(x,y)" (쓰는 연산자만 — is·eq·neq·in, 앞에 not. 가능)
+// 맨 위 쉼표로만 나눈다 (in.(x,y) 목록 안 쉼표는 조건 구분이 아님 — 실제 PostgREST 와 같게)
+function splitTopLevel(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of s) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      out.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
 function orPredicate(filters: string): (r: FakeRow) => boolean {
-  const parts = filters.split(",").map((f) => {
-    const m = /^(.+)\.(is|eq|neq)\.(.*)$/.exec(f.trim());
+  const parts = splitTopLevel(filters).map((f) => {
+    const m = /^(.+?)\.(not\.)?(is|eq|neq|in)\.(.*)$/.exec(f.trim());
     if (!m) throw new Error(`목업이 모르는 or 조건: ${f}`);
-    return { col: m[1], op: m[2], val: m[3] };
+    const [, col, not, op, val] = m;
+    if (op === "in" && !/^\(.*\)$/.test(val)) throw new Error(`in 목록은 괄호로: ${f}`);
+    return { col, not: !!not, op, val };
   });
   return (r) =>
-    parts.some(({ col, op, val }) => {
+    parts.some(({ col, not, op, val }) => {
       const v = colValue(r, col);
-      if (op === "is") return val === "null" ? v === null : String(v) === val;
-      // SQL 처럼: null 과의 비교(= · <>)는 참이 아니다
+      if (op === "is") {
+        const hit = val === "null" ? v === null : String(v) === val;
+        return not ? !hit : hit;
+      }
+      // SQL 처럼: null 과의 비교(= · <> · IN · NOT IN)는 not 을 붙여도 참이 아니다
       if (v === null) return false;
-      return op === "eq" ? String(v) === val : String(v) !== val;
+      const hit = op === "in" ? val.slice(1, -1).split(",").includes(String(v)) : op === "eq" ? String(v) === val : String(v) !== val;
+      return not ? !hit : hit;
     });
 }
 
@@ -2268,14 +2314,18 @@ async function main() {
 
     // 생활정보 글 화면이 서버에서 골라 띄우고, 쇼핑 글이 바뀌면 생활정보 글 화면도 새로 만든다 (내린 쇼핑 글로 가는 바가 남지 않게)
     const src = (...p: string[]) => readFileSync(join(process.cwd(), "src", ...p), "utf8");
-    const page = src("app", "info", "[slug]", "page.tsx");
-    assert.match(page, /INFO_GUIDE_BAR_ENABLED \? await findShopGuideForInfo\(postCategory\(post\), post\.slug\) : null/);
+    // 생활정보·블로그 글 화면 공용 (2026-11-30 블로그 추가 때 src/components/SectionPostPage.tsx 로 모음) — 바를 고르는 건 생활정보 글만
+    const page = src("components", "SectionPostPage.tsx");
+    assert.match(src("app", "info", "[slug]", "page.tsx"), /<SectionPostPage slug=\{params\.slug\} section="info" \/>/);
+    assert.match(page, /info: \{ bottomBar: "info_bottom", shopGuide: INFO_GUIDE_BAR_ENABLED \}/);
+    assert.match(page, /look\.shopGuide \? await findShopGuideForInfo\(postCategory\(post\), post\.slug\) : null/);
     // 2026-11-17 사장님 결정: 일단 끔 → 생활정보 글은 하단 바가 하나도 없다 (관련 글 바 꺼짐 + 공용 쿠팡 배너 숨김)
     assert.equal(INFO_GUIDE_BAR_ENABLED, false);
     assert.ok(hidesSiteBottomBar("/info/some-post"));
     // 2026-11-17 사장님 요청: 섹션 대기 글 "1편만 지금 올리기" — 본문 {mode:"one", section} 일 때만, 그 섹션만, 새 글 1편 제한
     assert.equal(parsePublishOne({ mode: "one", section: "info" }), "info");
     assert.equal(parsePublishOne({ mode: "one", section: "shop" }), "shop");
+    assert.equal(parsePublishOne({ mode: "one", section: "blog" }), "blog");
     for (const b of [null, {}, { mode: "all" }, { mode: "one" }, { mode: "one", section: "etc" }]) assert.equal(parsePublishOne(b), null, JSON.stringify(b));
     for (const kind of ["cron", "admin"] as const) {
       const o = routeSyncOptions(kind, "p", 0, undefined, "info", true);
@@ -2285,9 +2335,9 @@ async function main() {
     assert.equal(routeSyncOptions("cron", "p", 0, undefined, "shop").newLimit, "schedule"); // 평소 예약 실행은 그대로 발행 일정
     const route = src("app", "api", "shop", "notion-sync", "route.ts");
     assert.match(route, /for \(const section of publishOne \? \[publishOne\] : POST_SECTIONS\)/);
-    assert.match(route, /routeSyncOptions\(kind, parentPageId\(\), startMs, mode, section, publishOne !== null\)/);
+    assert.match(route, /routeSyncOptions\(kind, parentPageId\(section\), startMs, mode, section, publishOne !== null\)/);
     // 2026-11-17 사장님 결정: 생활정보 글 하단은 사주데이 이미지 바 (첫 화면, eloan 유입 표시, nofollow, 크기 고정, 쿠팡 고지 없음)
-    assert.match(page, /\{!guide && <SajudayBar medium="info_bottom" \/>\}/);
+    assert.match(page, /\{!guide && <SajudayBar medium=\{look\.bottomBar\} \/>\}/);
     const saju = renderToStaticMarkup(React.createElement(SajudayBar, { medium: "info_bottom" }));
     assert.ok(SAJUDAY_BAR.enabled && saju.includes('href="https://sajuday.kr/?utm_source=eloan&amp;utm_medium=info_bottom"'), saju);
     // 2026-11-19 사장님 결정: 주소모음 전체 하단도 쿠팡 대신 사주데이 바 (자리 표시 picks_bottom). 홈·쇼핑 목록은 쿠팡 그대로
@@ -2303,7 +2353,7 @@ async function main() {
     assert.match(src("lib", "shop-revalidate.ts"), /shop: \["\/info\/\[slug\]"[,\]]/);
   });
 
-  await test("섹션 조회 조건: 쇼핑 목록·사이트맵·관련 글에 생활정보 글이 없고 그 반대도 — 판별 함수와 Supabase 조건이 같은 뜻, 동기화 목록도 섹션끼리 안 섞임", async () => {
+  await test("섹션 조회 조건(쇼핑·생활정보·블로그): 쇼핑 목록·사이트맵·관련 글·관리자 목록에 다른 섹션 글이 없고 서로도 — 판별 함수와 Supabase 조건이 같은 뜻, 동기화 목록도 섹션끼리 안 섞임", async () => {
     const at = (d: number) => `2026-11-1${d}T00:00:00.000Z`;
     const row = (slug: string, o: { section?: string; status?: string; category?: string; pair?: string; day: number }) => ({
       id: `id-${slug}`,
@@ -2331,6 +2381,10 @@ async function main() {
       row("info-b", { day: 5, section: "info", pair: "notion-info:page-info-b" }),
       row("info-draft", { day: 6, section: "info", status: "draft", pair: "notion-info:page-info-draft" }),
       row("info-oldkey", { day: 7, section: "info" }), // 혹시 pair_key 가 notion: 이어도 content.section 으로 걸러짐
+      // 블로그 (2026-11-30~): 쇼핑 조건이 "info 가 아님"만이면 블로그 글이 쇼핑에 섞인다 → not.in.(info,blog)
+      row("blog-a", { day: 8, section: "blog", category: "가전", pair: "notion-blog:page-blog-a" }), // 쇼핑 글과 같은 카테고리
+      row("blog-draft", { day: 9, section: "blog", status: "draft", pair: "notion-blog:page-blog-draft" }),
+      row("blog-oldkey", { day: 0, section: "blog" }),
     ];
     const sb = fakeSupabase(rows, 1000).client;
 
@@ -2338,15 +2392,21 @@ async function main() {
     assert.deepEqual((await fetchPublishedPosts(sb, "info")).map((p) => p.slug), ["info-oldkey", "info-b", "info-a"]);
     assert.deepEqual((await fetchPublishedSlugs(sb, "shop")).map((p) => [p.slug, p.updated_at]), [["shop-new", at(3)], ["shop-old", at(1)]]);
     assert.deepEqual((await fetchPublishedSlugs(sb, "info")).map((p) => p.slug), ["info-oldkey", "info-b", "info-a"]);
+    assert.deepEqual((await fetchPublishedPosts(sb, "blog")).map((p) => p.slug), ["blog-a", "blog-oldkey"]);
+    assert.deepEqual((await fetchPublishedSlugs(sb, "blog")).map((p) => p.slug), ["blog-a", "blog-oldkey"]);
     // 관련 글: 같은 카테고리(가전)라도 다른 섹션 글은 안 나옴
     assert.deepEqual((await fetchRelatedPosts(sb, "가전", "shop-new")).map((p) => p.slug), ["shop-old"]);
     assert.deepEqual((await fetchRelatedPosts(sb, "가전", "info-b", 4, "info")).map((p) => p.slug), ["info-a", "info-oldkey"]);
+    assert.deepEqual((await fetchRelatedPosts(sb, "가전", "blog-oldkey", 4, "blog")).map((p) => p.slug), ["blog-a"]);
+    assert.equal(await fetchShopGuideForInfo(sb, "가전", "info-a").then((g) => g?.slug), "shop-new"); // 같은 카테고리 블로그 글(더 최신)은 안 고름
     // 글 한 건은 섹션 상관없이 읽고, 화면이 inSection 으로 다른 섹션이면 404
     const one = await fetchPublishedBySlug(sb, "info-a");
     assert.equal(one?.slug, "info-a");
     assert.equal(inSection(one!.content, "shop"), false);
     assert.equal(inSection(one!.content, "info"), true);
     assert.equal(await fetchPublishedBySlug(sb, "info-draft"), null);
+    const blogOne = await fetchPublishedBySlug(sb, "blog-a");
+    assert.deepEqual(POST_SECTIONS.filter((x) => inSection(blogOne!.content, x)), ["blog"]);
 
     // 판별 함수(sectionOf) ↔ Supabase 조건(whereSection) 이 줄마다 같은 답
     for (const section of POST_SECTIONS) {
@@ -2356,12 +2416,31 @@ async function main() {
     assert.equal(sectionOf(undefined), "shop");
     assert.equal(sectionOf({ section: "shop" }), "shop");
     assert.equal(sectionOf({ section: "INFO" }), "shop"); // 정확히 "info" 만
+    assert.equal(sectionOf({ section: "blog" }), "blog");
+    assert.equal(sectionOf({ section: "BLOG" }), "shop");
     assert.equal(sectionPostPath("info", "x"), "/info/x");
     assert.equal(sectionPostPath("shop", "x"), "/shop/x");
+    assert.equal(sectionPostPath("blog", "x"), "/blog/x");
+    assert.deepEqual(POST_SECTIONS, ["shop", "info", "blog"]); // 쇼핑 먼저 (매시 동기화 순서)
+    assert.deepEqual(TAGGED_SECTIONS, ["info", "blog"]);
+    // PostgREST 문법: or 안의 not.in.(…) 목록 (괄호 안 쉼표는 조건 구분이 아님). 실제 DB 확인은 운영 점검 '섹션조건' 단계
+    assert.equal(SECTION_OR_FILTER.shop, "content->>section.is.null,content->>section.not.in.(info,blog)");
+    assert.deepEqual(sectionField("shop"), {});
+    assert.deepEqual(sectionField("blog"), { section: "blog" });
+    assert.equal(parsePostSection("blog"), "blog");
+    for (const bad of ["BLOG", "", null, undefined, 1, "etc"]) assert.equal(parsePostSection(bad), null, String(bad));
+    // 모르는 section 값("INFO"·"shop"·빈 문자열)은 판별·조건 둘 다 쇼핑 (한쪽만 쇼핑이면 화면은 열리는데 목록에서 빠진다)
+    const odd = ["INFO", "shop", "", "blog", "info"].map((sec, i) => row(`odd-${i}`, { day: 1, section: sec || undefined }));
+    odd.push({ ...row("odd-empty", { day: 1 }), content: { ...row("x", { day: 1 }).content, section: "" } });
+    for (const section of POST_SECTIONS) {
+      const got = (await (whereSection(fakeSupabase(odd, 1000).client.from("shop_posts").select("slug"), section) as unknown as Promise<{ data: { slug: string }[] }>)).data.map((r) => r.slug);
+      assert.deepEqual(got, odd.filter((r) => inSection(r.content, section)).map((r) => r.slug), `모르는 값 ${section}`);
+    }
 
     // 동기화 저장소 목록도 섹션끼리 안 섞임 (pair_key 앞부분 + content.section)
     const shopStore = supabaseSyncStore(fakeSupabase(rows, 1000).client, "shop");
     const infoStore = supabaseSyncStore(fakeSupabase(rows, 1000).client, "info");
+    const blogStore = supabaseSyncStore(fakeSupabase(rows, 1000).client, "blog");
     assert.deepEqual((await shopStore.listLinked()).map((r) => r.slug).sort(), ["shop-draft", "shop-new", "shop-old"]);
     assert.deepEqual((await infoStore.listLinked()).map((r) => r.slug).sort(), ["info-a", "info-b", "info-draft"]);
     assert.deepEqual(await shopStore.listLinked(["page-info-a", "page-info-oldkey"]), []);
@@ -2369,6 +2448,14 @@ async function main() {
     assert.equal(await shopStore.loadPost("id-info-a"), null);
     assert.equal(await infoStore.loadPost("id-shop-old"), null);
     assert.equal((await infoStore.loadPost("id-info-a"))?.slug, "info-a");
+    assert.deepEqual((await blogStore.listLinked()).map((r) => r.slug).sort(), ["blog-a", "blog-draft"]);
+    assert.deepEqual((await blogStore.listLinked(["page-blog-a", "page-info-a", "page-shop-old"])).map((r) => r.slug), ["blog-a"]);
+    assert.deepEqual(await infoStore.listLinked(["page-blog-a"]), []);
+    assert.equal(await blogStore.loadPost("id-info-a"), null);
+    assert.equal(await blogStore.loadPost("id-shop-old"), null);
+    assert.equal(await shopStore.loadPost("id-blog-oldkey"), null);
+    assert.equal(await infoStore.loadPost("id-blog-a"), null);
+    assert.equal((await blogStore.loadPost("id-blog-a"))?.slug, "blog-a");
     assert.equal(pairKeyOf("p1"), "notion:p1");
 
     // 관리자 "📰 생활정보 글" 탭(조회수 보기): 공개된 생활정보 글만, 최신순 — 쇼핑 글·초안은 안 나옴
@@ -2378,7 +2465,9 @@ async function main() {
     assert.equal(adminInfo[0].id, "id-info-oldkey"); // 조회수 집계(글 id 별)와 맞춰 볼 id
     assert.equal(adminInfo[0].notion_url, "u");
     assert.deepEqual((await fetchPublishedForAdmin(sb, "shop")).map((p) => p.slug), ["shop-new", "shop-old"]);
+    assert.deepEqual((await fetchPublishedForAdmin(sb, "blog")).map((p) => p.slug), ["blog-a", "blog-oldkey"]);
     assert.equal(pairKeyOf("p1", "info"), "notion-info:p1");
+    assert.equal(pairKeyOf("p1", "blog"), "notion-blog:p1");
   });
 
   await test("저장소: 섹션 상태·일정은 같은 칸 안에서 나눠 저장 — 쇼핑은 맨 위 그대로, 일반 글은 .info, 한쪽을 저장해도 다른 쪽 몫은 그대로", async () => {
@@ -2466,6 +2555,202 @@ async function main() {
     assert.ok(linkInfo.includes(`href="${P}"`) && linkInfo.includes('rel="sponsored nofollow noopener"'));
     const shopHtml = render(mk({ kind: "manual", blocks: body, disclosure: "쿠팡 고지 문구" }, []));
     assert.ok(shopHtml.includes("쿠팡 고지 문구") && shopHtml.includes('href="/shop"')); // 쇼핑 글은 예전처럼 언제나
+  });
+
+  // ---------- 블로그 섹션 (노션 "블로그 글" → /blog, 2026-11-30) ----------
+
+  await test("블로그: 노션 '블로그 글'(블로그 페이지 아래)에서 쿠팡 링크 없이도 발행 → /blog 주소·content.section blog·pair_key notion-blog:·글 id 따로, 다른 섹션 전체 조회가 블로그 글을 내리지 않음", async () => {
+    const clock = Date.parse("2026-11-30T10:00:10.000Z");
+    const n = mockNotion(() => clock);
+    const shop = memoryStore("shop");
+    const info = memoryStore("info", shop.db);
+    const blog = memoryStore("blog", shop.db); // 같은 테이블·같은 설정 칸
+    const base = { notion: n.port, fetchImage: okImage, siteUrl: "https://www.eloan.kr", now: () => new Date(clock) };
+    const bid = "f1000000-1111-2222-3333-444444444444";
+    const iid = "f2000000-1111-2222-3333-444444444444";
+    const sid = "f3000000-1111-2222-3333-444444444444";
+    n.pages.set(bid, { page: blogPage(bid, { title: "첫 캠핑에서 배운 것", status: "발행", category: "캠핑" }), blocks: [para(rt("텐트를 처음 쳐 봤어요.")), img("https://s3.notion/b.png")] });
+    n.pages.set(iid, { page: infoPage(iid, { title: "생활 글", status: "발행" }), blocks: [para(rt("본문"))] });
+    n.pages.set(sid, { page: page(sid, { title: "쇼핑 글", status: "발행" }), blocks: [para(rt("본문"))] });
+
+    const rb = await runNotionSync({ ...base, store: blog.store }, { section: "blog", trigger: "admin", parentPageId: parentPageId("blog"), maxPages: 10 });
+    assert.deepEqual(n.calls.databases, ["블로그 글"]);
+    assert.deepEqual(n.calls.parents, [BLOG_PARENT_PAGE_ID]); // 블로그 페이지 아래에서 찾고 만든다
+    assert.equal(rb.summary.published, 1);
+    assert.equal(rb.summary.failed, 0);
+    const post = shop.posts.find((p) => p.pair_key === `notion-blog:${bid}`)!;
+    assert.ok(post, "블로그 글은 pair_key notion-blog:<페이지>");
+    assert.equal(post.content.section, "blog");
+    assert.equal(sectionOf(post.content), "blog");
+    assert.deepEqual(post.products, []); // 쿠팡 링크 없음 = 상품 없음, 그래도 발행
+    assert.equal(post.id, notionPostId(bid, "blog"));
+    assert.ok(![notionPostId(bid), notionPostId(bid, "info")].includes(post.id)); // 다른 섹션 글 id 와 겹치지 않음
+    assert.equal(n.pages.get(bid)!.page.properties[PROP.siteUrl].url, `https://www.eloan.kr/blog/${post.slug}`);
+    assert.deepEqual(rb.newlyPublished, [post.slug]);
+
+    // 쇼핑·생활정보 전체 조회(관리자 버튼)가 블로그 글을 "목록에 없는 공개 글"로 내리지 않고, 블로그 페이지 글을 가져가지 않는다
+    const rs = await runNotionSync({ ...base, store: shop.store }, { trigger: "admin", parentPageId: parentPageId("shop"), maxPages: 10 });
+    const ri = await runNotionSync({ ...base, store: info.store }, { section: "info", trigger: "admin", parentPageId: parentPageId("info"), maxPages: 10 });
+    assert.deepEqual(n.calls.parents.slice(1), [NOTION_PARENT_PAGE_ID, NOTION_PARENT_PAGE_ID]); // 쇼핑·일반 글은 예전 부모 페이지 그대로
+    assert.equal(rs.summary.published + ri.summary.published, 2);
+    assert.equal(rs.summary.unpublished + ri.summary.unpublished, 0);
+    assert.equal(post.status, "published");
+    assert.equal(shop.posts.filter((p) => sectionOf(p.content) === "blog").length, 1);
+    const again = await runNotionSync({ ...base, store: blog.store }, { section: "blog", trigger: "admin", parentPageId: parentPageId("blog"), maxPages: 10 });
+    assert.equal(again.summary.unpublished, 0);
+    assert.equal(again.summary.unchanged, 1);
+    assert.equal(shop.posts.filter((p) => p.status === "published").length, 3);
+
+    // 상태는 칸 안 .blog 에 (쇼핑 맨 위·.info 는 그대로)
+    const col = shop.getState() as Record<string, unknown> & { info?: { dataSourceId?: string }; blog?: { dataSourceId?: string; databaseUrl?: string } };
+    assert.equal(col.blog?.dataSourceId, "ds-blog");
+    assert.equal(col.info?.dataSourceId, "ds-info");
+    assert.equal(col.dataSourceId, "ds-1");
+    assert.deepEqual(sectionState(col, "shop").dataSourceId, "ds-1");
+    assert.equal("blog" in (sectionState(col, "shop") as object), false); // 쇼핑 상태에 블로그 몫이 섞이지 않음
+  });
+
+  await test("블로그: 상태·일정이 따로 (기본 일정 매일 19시 1편) — 블로그 저장이 쇼핑·일반 글 몫을 지우지 않고, 쇼핑 저장도 블로그 몫을 지우지 않음", async () => {
+    assert.deepEqual(DEFAULT_BLOG_SCHEDULE, { hours: [19], perRun: 1 });
+    assert.deepEqual(NOTION_SECTIONS.blog.defaultSchedule, DEFAULT_BLOG_SCHEDULE);
+    const legacy = { databaseId: "db-1", queue: {}, info: { databaseId: "db-info" } };
+    const rows: FakeRow[] = [{ id: 1, notion_sync: structuredClone(legacy), notion_schedule: { hours: [1, 9, 17], perRun: 1, info: { hours: [19], perRun: 1 } } }];
+    const fake = fakeSupabase(rows, 1000);
+    const shopStore = supabaseSyncStore(fake.client, "shop");
+    const blogStore = supabaseSyncStore(fake.client, "blog");
+    assert.deepEqual(await blogStore.loadState(), {});
+    assert.deepEqual(await blogStore.loadSchedule(), DEFAULT_BLOG_SCHEDULE);
+    await blogStore.saveState({ databaseId: "db-blog" });
+    assert.deepEqual(rows[0].notion_sync, { ...legacy, blog: { databaseId: "db-blog" } });
+    await shopStore.saveState({ databaseId: "db-1", queue: { q: { at: "a", edited: "e" } } });
+    const after = rows[0].notion_sync as Record<string, unknown>;
+    assert.deepEqual(after.blog, { databaseId: "db-blog" });
+    assert.deepEqual(after.info, { databaseId: "db-info" });
+    assert.deepEqual(await shopStore.loadState(), { databaseId: "db-1", queue: { q: { at: "a", edited: "e" } } });
+
+    rows[0].notion_schedule = withSectionSchedule(rows[0].notion_schedule, "blog", { hours: [21], perRun: 2, days: [6, 0] });
+    assert.deepEqual(await loadNotionSchedule(fake.client, "blog"), { hours: [21], perRun: 2, days: [0, 6] });
+    assert.deepEqual(await loadNotionSchedule(fake.client, "info"), { hours: [19], perRun: 1 });
+    assert.deepEqual(await loadNotionSchedule(fake.client), { hours: [1, 9, 17], perRun: 1 });
+    rows[0].notion_schedule = withSectionSchedule(rows[0].notion_schedule, "shop", { hours: [3], perRun: 1 });
+    assert.deepEqual(await loadNotionSchedule(fake.client, "blog"), { hours: [21], perRun: 2, days: [0, 6] });
+    assert.deepEqual(sectionSchedule(rows[0].notion_schedule, "shop"), { hours: [3], perRun: 1 });
+
+    // 라우트: 블로그는 50초까지, 응답은 쇼핑 맨 위 + info + blog (예전 화면·운영 점검이 읽는 자리 그대로)
+    assert.equal(ROUTE_SECTION_BUDGET_MS.blog, 50_000);
+    assert.equal(routeSyncOptions("cron", "p", 1000, undefined, "blog").deadline, 1000 + 50_000);
+    assert.equal(routeSyncOptions("admin", "p", 0, undefined, "blog", true).newLimit, 1);
+    const sum = (published: number) => ({ at: "t", trigger: "cron" as const, published, updated: 0, unpublished: 0, failed: 0, unchanged: 0, remaining: 0, items: [] });
+    const res = combineSummaries({ shop: sum(1), info: sum(2), blog: sum(3) });
+    assert.equal(res.published, 1);
+    assert.equal(res.blog?.published, 3);
+    assert.deepEqual(summaryOf(res, "shop"), sum(1));
+    assert.deepEqual(summaryOf(res, "blog"), sum(3));
+    assert.equal(summaryOf(combineSummaries({ shop: sum(1), info: sum(2) }), "blog"), undefined); // 블로그 결과가 없으면 칸도 없음
+    assert.deepEqual(Object.keys(combineSummaries({ blog: sum(3) })).includes("blog"), true); // "1편만 지금 올리기"(블로그)
+  });
+
+  await test("블로그 부모 페이지: 섹션마다 따로 — 블로그만 블로그 페이지, 쇼핑·일반 글은 예전 공통 부모(환경변수로 바꿔도 블로그는 그대로). 실제 노션 클라이언트도 그 페이지 아래에서 찾고 만든다", async () => {
+    assert.equal(BLOG_PARENT_PAGE_ID, "40d7c350-4e17-8015-b19e-e0dd21b76b49");
+    assert.equal(NOTION_SECTIONS.blog.parentPageId, BLOG_PARENT_PAGE_ID);
+    assert.equal(NOTION_SECTIONS.shop.parentPageId, undefined);
+    assert.equal(NOTION_SECTIONS.info.parentPageId, undefined);
+    assert.deepEqual([NOTION_SECTIONS.blog.dbTitle, NOTION_SECTIONS.blog.dbIcon, NOTION_SECTIONS.blog.pairPrefix], ["블로그 글", "✍️", "notion-blog:"]);
+    // pair_key 앞부분은 섹션마다 달라야 한다 (하나가 다른 것의 앞부분이어도 like 'x%' 목록이 섞임)
+    const prefixes = POST_SECTIONS.map((x) => NOTION_SECTIONS[x].pairPrefix);
+    for (const a of prefixes) for (const b of prefixes) if (a !== b) assert.ok(!b.startsWith(a), `${a} / ${b}`);
+    const saved = process.env.NOTION_PARENT_PAGE_ID;
+    try {
+      delete process.env.NOTION_PARENT_PAGE_ID;
+      assert.equal(parentPageId(), NOTION_PARENT_PAGE_ID);
+      assert.equal(parentPageId("info"), NOTION_PARENT_PAGE_ID);
+      assert.equal(parentPageId("blog"), BLOG_PARENT_PAGE_ID);
+      process.env.NOTION_PARENT_PAGE_ID = "other-parent";
+      assert.equal(parentPageId("shop"), "other-parent");
+      assert.equal(parentPageId("blog"), BLOG_PARENT_PAGE_ID);
+    } finally {
+      if (saved === undefined) delete process.env.NOTION_PARENT_PAGE_ID;
+      else process.env.NOTION_PARENT_PAGE_ID = saved;
+    }
+    // 라우트·수동 스크립트가 섹션별 부모 페이지를 넘긴다
+    const read = (...p: string[]) => readFileSync(join(process.cwd(), ...p), "utf8");
+    assert.match(read("src", "app", "api", "shop", "notion-sync", "route.ts"), /parentPageId\(section\)/);
+    assert.match(read("scripts", "shop", "notion-sync.ts"), /parentPageId: parentPageId\(section\)/);
+
+    // 실제 클라이언트(노션 HTTP 목업): 블로그 페이지의 하위 페이지("글쓰기 기준" 등)는 건너뛰고, 같은 이름 데이터베이스가 없으면 그 아래에 만든다
+    const reqs: { method: string; path: string; body?: Record<string, unknown> }[] = [];
+    const res = (body: unknown) => ({ status: 200, ok: true, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
+    const fake = async (url: string, init: { method: string; body?: string }) => {
+      const path = url.replace(/^https:\/\/api\.notion\.com\/v1/, "").split("?")[0];
+      reqs.push({ method: init.method, path, ...(init.body ? { body: JSON.parse(init.body) } : {}) });
+      if (path === `/blocks/${BLOG_PARENT_PAGE_ID}/children`) {
+        return res({
+          results: [
+            { id: "k1", type: "child_page", has_children: true, child_page: { title: "블로그 글쓰기 기준" } },
+            { id: "k2", type: "child_page", has_children: true, child_page: { title: "블로그 글" } }, // 같은 이름이어도 페이지는 데이터베이스가 아님
+          ],
+          has_more: false,
+          next_cursor: null,
+        });
+      }
+      if (path === "/databases" && init.method === "POST") return res({ id: "db-blog", url: "https://www.notion.so/dbblog", data_sources: [{ id: "ds-blog", name: "블로그 글" }] });
+      return { status: 404, ok: false, headers: { get: () => null }, json: async () => ({ code: "object_not_found", message: path }), text: async () => "" };
+    };
+    const client = createNotionClient({ token: "t", fetch: fake, minIntervalMs: 0, sleep: async () => undefined });
+    const spec = NOTION_SECTIONS.blog;
+    const db = await client.ensureDatabase(parentPageId("blog"), {}, { title: spec.dbTitle, icon: spec.dbIcon });
+    assert.deepEqual(db, { databaseId: "db-blog", dataSourceId: "ds-blog", databaseUrl: "https://www.notion.so/dbblog", created: true });
+    const made = reqs.find((r) => r.method === "POST" && r.path === "/databases")!;
+    assert.deepEqual(made.body!.parent, { type: "page_id", page_id: BLOG_PARENT_PAGE_ID });
+    assert.deepEqual(made.body!.title, [{ type: "text", text: { content: "블로그 글" } }]);
+    assert.deepEqual(made.body!.icon, { type: "emoji", emoji: "✍️" });
+    assert.ok(!reqs.some((r) => r.method !== "GET" && r.path.startsWith("/pages/")), "하위 페이지는 건드리지 않음");
+  });
+
+  await test("블로그 글 화면: 머리 경로 '홈 / 블로그', 쿠팡 링크 있을 때만 고지 / 저장 전 정리가 블로그 표시를 지우지 않고 모르는 값은 버린다", () => {
+    (globalThis as { React?: typeof React }).React = React;
+    const mk = (content: ManualShopPost["content"], products: ManualShopPost["products"]): ManualShopPost => ({
+      id: "x", slug: "s", title: "첫 캠핑에서 배운 것", description: "", products, sources: [],
+      stats: { naverReviews: 0, youtubeVideos: 0, youtubeComments: 0, webSources: 0 },
+      status: "published", created_at: "2026-11-30T00:00:00Z", published_at: "2026-11-30T00:00:00Z", updated_at: "2026-11-30T00:00:00Z",
+      content,
+    });
+    const render = (p: ManualShopPost) => renderToStaticMarkup(React.createElement(ShopManualArticle, { post: p }));
+    const body: ShopManualBlock[] = [{ id: "b1", type: "paragraph", text: "텐트를 처음 쳐 봤어요." }];
+    const plain = render(mk({ kind: "manual", section: "blog", blocks: body, disclosure: "쿠팡 고지 문구" }, []));
+    assert.ok(plain.includes('href="/blog"') && plain.includes("블로그"), plain.slice(0, 300));
+    assert.ok(!plain.includes('href="/shop"') && !plain.includes('href="/info"'));
+    assert.ok(!plain.includes("쿠팡 고지 문구"));
+    assert.ok(!plain.includes("판매 페이지에서 최종 확인"));
+    const linked = convertNotionBlocks([para(rt("쓴 의자는 "), rt("여기", { href: P }), rt("에서 샀어요."))], "첫 캠핑에서 배운 것");
+    assert.ok(render(mk({ kind: "manual", section: "blog", blocks: linked.blocks, disclosure: "쿠팡 고지 문구" }, linked.products)).includes("쿠팡 고지 문구"));
+
+    const clean = (section: unknown) => sanitizeManualInput({ title: "t", description: "", products: [], content: { kind: "manual", section, blocks: [] } })!.content;
+    assert.equal(clean("blog").section, "blog");
+    assert.equal(clean("info").section, "info");
+    assert.equal("section" in clean("weird"), false); // 모르는 값 = 쇼핑 (칸 없음)
+  });
+
+  await test("운영 점검: 섹션별 기록·한편발행:blog·조회수 섹션에 블로그, '블로그이동' 단계는 커밋 메시지가 있을 때만 돌고 제목·본문을 찍지 않는다", () => {
+    const yml = readFileSync(join(process.cwd(), ".github", "workflows", "ops-check.yml"), "utf8");
+    assert.match(yml, /show\("블로그 글", st\.get\("blog"\)/);
+    assert.match(yml, /case "\$SECTION" in shop\|info\|blog\)/);
+    assert.match(yml, /"blog": "블로그"/);
+    // 섹션조건 확인도 코드와 같은 조건 (한쪽만 고치면 실제 DB 확인이 다른 조건을 본다)
+    assert.ok(yml.includes(`or=(${SECTION_OR_FILTER.shop})`), "ops-check 섹션조건 = SECTION_OR_FILTER.shop");
+    // 블로그이동: 이 단계만 떼어 본다
+    const start = yml.indexOf("- name: 블로그 하위 페이지 표 안으로 옮기기");
+    assert.ok(start > 0, "블로그이동 단계 없음");
+    const step = yml.slice(start, yml.indexOf("\n      - ", start + 10) > 0 ? yml.indexOf("\n      - ", start + 10) : undefined);
+    assert.match(step, /if: contains\(github\.event\.head_commit\.message, '블로그이동'\)/);
+    assert.ok(step.includes(BLOG_PARENT_PAGE_ID.replace(/-/g, "")) || step.includes(BLOG_PARENT_PAGE_ID), "블로그 페이지 ID");
+    assert.ok(step.includes('call("POST", f"pages/{pid}/move"'), "move 엔드포인트");
+    assert.ok(step.includes('call("PATCH", f"pages/'), "상태 바꾸기");
+    assert.ok(step.includes('"data_source_id"') && step.includes("2026-03-11"));
+    assert.ok(step.includes("글쓰기 기준"), "글쓰기 기준 페이지는 옮기지 않음");
+    assert.ok(step.includes("작성중"), "옮긴 뒤 상태 = 작성중");
+    assert.ok(step.includes("아직 블로그 표가 없음"), "표가 없으면 멈춤");
+    assert.ok(!/print\([^)]*title/i.test(step), "제목을 찍지 않음");
   });
 
   console.log(`\n${passed}개 통과`);

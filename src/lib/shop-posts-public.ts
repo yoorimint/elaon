@@ -5,6 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { whereSection, type PostSection } from "./post-section";
 import type { RelatedPost, ShopPost } from "./shop-post-types";
+import { pageRange } from "./pagination";
 
 export type ShopPostListItem = Pick<ShopPost, "slug" | "title" | "description" | "published_at" | "products">;
 
@@ -14,6 +15,25 @@ export async function fetchPublishedPosts(sb: SupabaseClient, section: PostSecti
     .order("published_at", { ascending: false })
     .limit(limit);
   return (data ?? []) as ShopPostListItem[];
+}
+
+// 목록 한 페이지 + 전체 공개 글 수 (페이지 나누기 — src/lib/pagination.ts). 오류는 던진다 (빈 목록을 1시간 캐시하지 않게)
+export async function fetchPublishedPage(
+  sb: SupabaseClient,
+  section: PostSection,
+  page: number,
+): Promise<{ posts: ShopPostListItem[]; total: number }> {
+  const { from, to } = pageRange(page);
+  const { data, count, error } = await whereSection(
+    sb.from("shop_posts").select("slug,title,description,published_at,products", { count: "exact" }).eq("status", "published"),
+    section,
+  )
+    .order("published_at", { ascending: false })
+    .range(from, to);
+  // PGRST103 = 마지막 페이지보다 뒤 (없는 페이지 → 화면이 404)
+  if (error?.code === "PGRST103") return { posts: [], total: 0 };
+  if (error) throw new Error(`글 목록 조회 실패: ${error.message}`);
+  return { posts: (data ?? []) as ShopPostListItem[], total: count ?? 0 };
 }
 
 // 사이트맵용 (주소·실제 수정 시각만)

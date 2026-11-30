@@ -9,6 +9,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { requestShopRevalidate, verifyRevalidate } from "@/lib/revalidate-signature";
 import { GONE_PREFIXES, MOVED } from "@/lib/removed-routes.mjs";
+import { LIST_PAGE_SIZE, pageHref, pageRange, pageWindow, parsePageNumber, totalPages } from "@/lib/pagination";
 
 const ROOT = join(__dirname, "..");
 const APP = join(ROOT, "src", "app");
@@ -266,6 +267,39 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     assert.match(layout, /<script\s+async\s+src=\{`https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=\$\{ADSENSE_CLIENT\}`\}/);
     assert.match(layout, /"google-adsense-account": ADSENSE_CLIENT/);
     assert.match(ads, new RegExp(`^google\\.com, ${pub}, DIRECT, f08c47fec0942fa0$`, "m"));
+  });
+
+  // 2026-11-30: 쇼핑·생활정보 목록에 페이지 나누기가 없었다 (최신 100편까지만 한 화면 — 그 뒤 글은 목록에서 사라짐)
+  await test("목록 페이지 나누기: 번호 계산·주소 규칙", () => {
+    assert.equal(LIST_PAGE_SIZE, 20);
+    assert.deepEqual(pageRange(1), { from: 0, to: 19 });
+    assert.deepEqual(pageRange(3), { from: 40, to: 59 });
+    assert.equal(totalPages(0), 1);
+    assert.equal(totalPages(20), 1);
+    assert.equal(totalPages(21), 2);
+    // 1페이지는 원래 주소 하나만 (중복 주소 없음), 이상한 값은 받지 않는다
+    assert.equal(pageHref("/shop", 1), "/shop");
+    assert.equal(pageHref("/info", 2), "/info/page/2");
+    for (const bad of ["0", "02", "-1", "abc", "2.5", "", "999999"]) assert.equal(parsePageNumber(bad), null, bad);
+    assert.equal(parsePageNumber("2"), 2);
+    assert.deepEqual(pageWindow(1, 1), [1]);
+    assert.deepEqual(pageWindow(5, 10), [1, "…", 3, 4, 5, 6, 7, "…", 10]);
+    assert.deepEqual(pageWindow(2, 4), [1, 2, 3, 4]);
+  });
+
+  await test("목록 2페이지부터도 캐시되고, 발행 때 같이 새로 만든다", () => {
+    for (const s of ["shop", "info"]) {
+      const route = read(join(APP, s, "page", "[n]", "page.tsx"));
+      assert.match(route, /export const revalidate = 3600;/, `${s}/page/[n] 캐시`);
+      assert.match(route, /generateStaticParams/, `${s}/page/[n] 는 searchParams 없이 경로로 (동적 렌더링 방지)`);
+      assert.ok(!/searchParams/.test(route), `${s}/page/[n] 에 searchParams 쓰면 매 요청 서버 렌더링`);
+      assert.match(read(join(ROOT, "src", "lib", "shop-revalidate.ts")), new RegExp(`"/${s}/page/\\[n\\]"`), `${s} 발행 때 N페이지 갱신`);
+    }
+    // 페이지마다 자기 주소가 canonical (1페이지로 몰지 않음)
+    const list = read(join(ROOT, "src", "components", "SectionListPage.tsx"));
+    assert.match(list, /canonical: pageHref\(base, page\)/);
+    // 빌드 중 DB 조회가 실패해도 배포가 멈추지 않게 (실행 중에는 던져서 캐시된 예전 목록 유지)
+    assert.match(list, /process\.env\.NEXT_PHASE === PHASE_PRODUCTION_BUILD\) return \{ posts: \[\], total: 0 \}/);
   });
 
   console.log(`\n캐시 설정 테스트 ${passed}개 통과`);

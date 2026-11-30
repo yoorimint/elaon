@@ -2300,7 +2300,7 @@ async function main() {
     assert.ok(!saju.includes(COUPANG_DISCLOSURE));
     assert.ok(existsSync(join(process.cwd(), "public", "img", "sajuday-640.webp")), "사주데이 이미지 파일");
     assert.match(page, /<InfoShopGuideBar guide=\{guide\} \/>/);
-    assert.match(src("lib", "shop-revalidate.ts"), /shop: \["\/info\/\[slug\]"\]/);
+    assert.match(src("lib", "shop-revalidate.ts"), /shop: \["\/info\/\[slug\]"[,\]]/);
   });
 
   await test("섹션 조회 조건: 쇼핑 목록·사이트맵·관련 글에 생활정보 글이 없고 그 반대도 — 판별 함수와 Supabase 조건이 같은 뜻, 동기화 목록도 섹션끼리 안 섞임", async () => {

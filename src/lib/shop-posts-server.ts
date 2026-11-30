@@ -4,7 +4,7 @@
 import { createServerClient } from "./supabase-server";
 import { inSection, type PostSection } from "./post-section";
 import type { RelatedPost, ShopPost } from "./shop-post-types";
-import { fetchPublishedBySlug, fetchPublishedPosts, fetchRelatedPosts, fetchShopGuideForInfo, type ShopPostListItem } from "./shop-posts-public";
+import { fetchPublishedBySlug, fetchPublishedPage, fetchPublishedPosts, fetchRelatedPosts, fetchShopGuideForInfo, type ShopPostListItem } from "./shop-posts-public";
 
 export type { ShopPostListItem };
 
@@ -25,6 +25,11 @@ export async function getPublishedPost(slug: string, section: PostSection = "sho
 
 export async function listPublishedPosts(limit = 100, section: PostSection = "shop"): Promise<ShopPostListItem[]> {
   return fetchPublishedPosts(createServerClient(), section, limit);
+}
+
+// 목록 화면 한 페이지 (/shop · /info 와 /page/N — src/components/SectionListPage.tsx)
+export async function listPublishedPage(section: PostSection, page: number) {
+  return fetchPublishedPage(createServerClient(), section, page);
 }
 
 // "함께 보면 좋은 글" — 본문은 src/lib/shop-posts-public.ts (초안 미리보기 화면도 같은 함수를 브라우저에서 씀)

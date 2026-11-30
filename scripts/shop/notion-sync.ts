@@ -1,5 +1,5 @@
 // 노션 → 사이트 동기화 (GitHub Actions "shop notion sync" 수동 실행 전용 — 예비 경로).
-// 섹션 둘을 차례로: 노션 "쇼핑 글" → /shop, 노션 "일반 글" → 생활정보 /info (src/lib/notion-section.ts).
+// 섹션 셋을 차례로: 노션 "쇼핑 글" → /shop, 노션 "일반 글" → 생활정보 /info, 노션 "블로그 글" → 블로그 /blog (src/lib/notion-section.ts).
 // 평소 예약 실행은 서버 crontab 이 매시 2분 사이트 API 를 부른다 (scripts/server/notion-cron.sh).
 // 수동 실행이라 발행 시각과 상관없이, 발행 일정의 "한 번에 몇 편"(perRun)만큼 새 글을 공개한다. 전부 바로 올리려면 관리자 "대기 글까지 전부 지금 올리기".
 // 관리자 버튼(src/app/api/shop/notion-sync)과 같은 모듈(src/lib/notion-sync.ts)을 쓴다.
@@ -38,7 +38,7 @@ async function main() {
     const { summary, changedSlugs, newlyPublished } = await runNotionSync(syncDeps(sb, token, { section, log: (m) => console.log(`  ${m}`) }), {
       section,
       trigger: "cron",
-      parentPageId: parentPageId(),
+      parentPageId: parentPageId(section),
       maxPages: MAX_PAGES_PER_RUN,
       deadline,
       newLimit: (await loadNotionSchedule(sb, section)).perRun,
@@ -47,7 +47,7 @@ async function main() {
     console.log(`확인한 노션 글 ${summary.checked ?? 0}개 (${summary.scan === "full" ? "전체 조회" : "바뀐 글만"})`);
 
     if (changedSlugs.length) {
-      console.log(await requestShopRevalidate(key, changedSlugs, { siteUrl: SITE_URL, ...(section === "info" ? { section } : {}) }));
+      console.log(await requestShopRevalidate(key, changedSlugs, { siteUrl: SITE_URL, ...(section === "shop" ? {} : { section }) }));
     }
     if (newlyPublished.length) {
       await pingIndexNow([...newlyPublished.map((s) => sectionPostPath(section, s)), SECTION_META[section].path]).catch(() => undefined);

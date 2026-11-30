@@ -1,6 +1,6 @@
 // 노션 동기화의 Supabase 쪽 (service role 클라이언트 — 서버·GitHub Actions 전용).
 // 관리자 API 라우트와 scripts/shop/notion-sync.ts 가 같이 쓴다.
-// 저장소는 섹션(쇼핑·일반 글) 하나에 묶는다 — 글 목록은 그 섹션 pair_key 앞부분·content.section 으로,
+// 저장소는 섹션(쇼핑·일반 글·블로그 글) 하나에 묶는다 — 글 목록은 그 섹션 pair_key 앞부분·content.section 으로,
 // 상태·일정은 shop_config 칸 안 그 섹션 몫만 읽고 쓴다 (src/lib/notion-section.ts).
 
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -19,7 +19,7 @@ import {
   type SyncOptions,
   type SyncStore,
 } from "./notion-sync";
-import { POST_SECTIONS, inSection, type PostSection } from "./post-section";
+import { inSection, parsePostSection, type PostSection } from "./post-section";
 import { DEFAULT_POST_DISCLOSURE, isManualContent } from "./shop-post-types";
 
 const BUCKET = "shop-images";
@@ -159,8 +159,8 @@ export function supabaseSyncStore(sb: SupabaseClient, section: PostSection = "sh
   };
 }
 
-// 발행 일정 (관리자 📒 노션 탭 "발행 일정", shop_config.notion_schedule — 쇼핑은 맨 위, 일반 글은 .info).
-// 칸이 없으면(supabase/shop-notion-cron.sql 미실행) 섹션 기본값 — 쇼핑: 예전과 같은 하루 3번(새벽 1시·오전 9시·오후 5시) × 1편, 일반 글: 오후 7시 1편
+// 발행 일정 (관리자 📒 노션 탭 "발행 일정", shop_config.notion_schedule — 쇼핑은 맨 위, 일반 글은 .info, 블로그 글은 .blog).
+// 칸이 없으면(supabase/shop-notion-cron.sql 미실행) 섹션 기본값 — 쇼핑: 예전과 같은 하루 3번(새벽 1시·오전 9시·오후 5시) × 1편, 일반 글·블로그 글: 오후 7시 1편
 export async function loadNotionSchedule(sb: SupabaseClient, section: PostSection = "shop"): Promise<NotionSchedule> {
   const { data, error } = await sb.from("shop_config").select("notion_schedule").eq("id", 1).maybeSingle();
   return sectionSchedule(error || !data ? null : (data as { notion_schedule?: unknown }).notion_schedule, section);
@@ -173,7 +173,10 @@ export async function loadNotionToken(sb: SupabaseClient): Promise<string> {
 }
 
 export const SITE_URL = (process.env.SITE_URL ?? "https://www.eloan.kr").replace(/\/$/, "");
-export const parentPageId = () => (process.env.NOTION_PARENT_PAGE_ID ?? NOTION_PARENT_PAGE_ID).trim();
+// 섹션 데이터베이스를 찾고 만들 노션 부모 페이지: 섹션에 따로 정한 페이지(블로그 — NOTION_SECTIONS.blog.parentPageId)가 먼저,
+// 없으면 공통 부모 페이지 (환경변수 NOTION_PARENT_PAGE_ID 로 바꿀 수 있음 — 쇼핑 글·일반 글은 예전 그대로)
+export const parentPageId = (section: PostSection = "shop") =>
+  (NOTION_SECTIONS[section].parentPageId ?? process.env.NOTION_PARENT_PAGE_ID ?? NOTION_PARENT_PAGE_ID).trim();
 
 // 두 실행 경로가 쓰는 의존성 묶음 (섹션 하나). NOTION_API_BASE 는 목업 시험용 (기본 공식 주소)
 export function syncDeps(sb: SupabaseClient, token: string, o: { section?: PostSection; log?: (m: string) => void } = {}): SyncDeps {
@@ -217,10 +220,11 @@ export async function verifyCronSecret(sb: SupabaseClient, given: string | null)
 //      updates(기본) = "수정만 지금 반영": 공개 글 갱신·내림만, 새 글 0편 — 대기 글은 그대로 다음 발행 시각에
 //      all = "대기 글까지 전부 지금 올리기": 새 글 제한 없이 시간 안에서 전부
 //    cron 은 모드를 받지 않는다 (발행 일정대로)
-// 섹션은 한 요청 안에서 쇼핑 → 일반 글 순서로 돈다. 쇼핑은 예전과 같은 35초, 일반 글은 요청 시작부터 45초까지
-// (쇼핑이 일찍 끝나면 남은 시간을 쓴다. 관리자 버튼은 nginx 를 거쳐서 전체가 60초 안에 끝나야 한다 — 한 편이 10초 안팎)
+// 섹션은 한 요청 안에서 쇼핑 → 일반 글 → 블로그 순서로 돈다. 쇼핑은 예전과 같은 35초, 일반 글은 요청 시작부터 45초,
+// 블로그는 50초까지 (앞 섹션이 일찍 끝나면 남은 시간을 쓴다. 관리자 버튼은 nginx 를 거쳐서 전체가 60초 안에 끝나야 한다 — 한 편이 10초 안팎).
+// 상한이 지나도 노션 목록 조회는 하고(가벼움) 새 페이지 처리만 다음 실행으로 넘긴다
 export const ROUTE_TIME_BUDGET_MS = 35_000;
-export const ROUTE_SECTION_BUDGET_MS: Record<PostSection, number> = { shop: ROUTE_TIME_BUDGET_MS, info: 45_000 };
+export const ROUTE_SECTION_BUDGET_MS: Record<PostSection, number> = { shop: ROUTE_TIME_BUDGET_MS, info: 45_000, blog: 50_000 };
 export function routeSyncOptions(
   kind: "cron" | "admin",
   parentPageId: string,
@@ -245,7 +249,7 @@ export function routeSyncOptions(
 export function parsePublishOne(body: unknown): PostSection | null {
   const o = body && typeof body === "object" ? (body as { mode?: unknown; section?: unknown }) : null;
   if (!o || o.mode !== "one") return null;
-  return (POST_SECTIONS as readonly unknown[]).includes(o.section) ? (o.section as PostSection) : null;
+  return parsePostSection(o.section);
 }
 
 // 관리자 요청 본문 { mode } 읽기. "all" 이라고 분명히 보낸 경우만 전부 올리기, 나머지(없음·이상한 값)는 안전한 "updates"

@@ -20,6 +20,8 @@ export type NotionSchedule = {
 export const DEFAULT_NOTION_SCHEDULE: NotionSchedule = { hours: [1, 9, 17], perRun: 1 };
 // 노션 "일반 글"(생활정보) 기본 일정: 하루 1편, 오후 7시 (사장님 결정 2026-11-17). 저장은 shop_config.notion_schedule.info (src/lib/notion-section.ts)
 export const DEFAULT_INFO_SCHEDULE: NotionSchedule = { hours: [19], perRun: 1 };
+// 노션 "블로그 글"(블로그) 기본 일정: 하루 1편, 오후 7시 (2026-11-30). 저장은 shop_config.notion_schedule.blog
+export const DEFAULT_BLOG_SCHEDULE: NotionSchedule = { hours: [19], perRun: 1 };
 export const NOTION_PER_RUN = { min: 1, max: 5 } as const;
 
 const KST_OFFSET_MS = 9 * 3600 * 1000;

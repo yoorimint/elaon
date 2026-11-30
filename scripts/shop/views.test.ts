@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { aggregatePostViews, daysBefore, todayRows } from "@/lib/post-view-calc";
+import { aggregatePostViews, daysBefore, sectionLabel, todayRows } from "@/lib/post-view-calc";
 import {
   BOT_UA_PATTERN,
   autoExcludeForAdmin,
@@ -174,9 +174,13 @@ test("생활정보: DB 함수가 섹션과 상관없이 slug·공개 여부로�
   assert.ok(!/section|shop_posts/.test(stats), "관리자 집계는 글 id 별 — 섹션 상관없음");
 });
 
-test("생활정보: 공개 글 화면에 조회수 기록기가 있고, 초안 미리보기에는 없다 (쇼핑과 같은 규칙)", () => {
+test("생활정보·블로그: 공개 글 화면에 조회수 기록기가 있고, 초안 미리보기에는 없다 (쇼핑과 같은 규칙)", () => {
+  // 생활정보·블로그 글 화면은 공용 src/components/SectionPostPage.tsx (2026-11-30~), 라우트 파일은 섹션 이름만 넘긴다
+  for (const s of ["info", "blog"]) {
+    assert.match(src("src", "app", s, "[slug]", "page.tsx"), new RegExp(`<SectionPostPage slug=\\{params\\.slug\\} section="${s}" />`), `${s}/[slug]`);
+  }
   for (const [path, previewMarker] of [
-    [["src", "app", "info", "[slug]", "page.tsx"], '<ShopDraftPreview slug={params.slug} section="info" />'],
+    [["src", "components", "SectionPostPage.tsx"], "<ShopDraftPreview slug={slug} section={section} />"],
     [["src", "app", "shop", "[slug]", "page.tsx"], "<ShopDraftPreview slug={params.slug} />"],
   ] as const) {
     const page = src(...path);
@@ -187,7 +191,7 @@ test("생활정보: 공개 글 화면에 조회수 기록기가 있고, 초안 �
     assert.ok(trackerAt > draftAt, `${path.join("/")}: 공개 글 화면에 기록기`);
     assert.equal(page.split("<ShopViewTracker").length - 1, 1, `${path.join("/")}: 기록기는 한 곳만`);
   }
-  // 초안 미리보기 화면(두 섹션 공용)에는 기록기가 없다
+  // 초안 미리보기 화면(모든 섹션 공용)에는 기록기가 없다
   assert.ok(!src("src", "app", "shop", "[slug]", "ShopDraftPreview.tsx").includes("ShopViewTracker"));
 });
 
@@ -199,15 +203,17 @@ test("관리자 목록: 글별 조회수 — 불러오는 중(undefined)·준비
   assert.deepEqual(statsFor(stats, "b"), { today: 0, week: 0, total: 0 });
 });
 
-test("관리자 화면: 📰 생활정보 글 탭이 같은 조회수 함수·조작 칸을 쓰고, 생활정보 섹션 조회를 부른다", () => {
+test("관리자 화면: 📰 생활정보 글·✍️ 블로그 글 탭이 같은 조회수 함수·조작 칸을 쓰고, 그 섹션 조회를 부른다", () => {
   const page = src("src", "app", "admin", "shop", "page.tsx");
   assert.match(page, /\{ id: "info", label: "📰 생활정보 글" \}/);
-  assert.match(page, /\{tab === "info" && <InfoAdminPosts \/>\}/);
-  const info = src("src", "components", "InfoAdminPosts.tsx");
-  assert.match(info, /getShopViewStats\(\)/);
-  assert.match(info, /<ViewControls /);
-  assert.match(info, /listPublishedInfoPosts\(\)/);
-  assert.match(src("src", "lib", "shop-posts.ts"), /fetchPublishedForAdmin\(supabase, "info", limit\)/);
+  assert.match(page, /\{ id: "blog", label: "✍️ 블로그 글" \}/);
+  assert.match(page, /\{\(tab === "info" \|\| tab === "blog"\) && <SectionAdminPosts key=\{tab\} section=\{tab\} \/>\}/);
+  const list = src("src", "components", "SectionAdminPosts.tsx");
+  assert.match(list, /getShopViewStats\(\)/);
+  assert.match(list, /<ViewControls /);
+  assert.match(list, /listPublishedSectionPosts\(section\)/);
+  assert.match(list, /sectionPostPath\(section, p\.slug\)/); // 글 주소도 그 섹션
+  assert.match(src("src", "lib", "shop-posts.ts"), /fetchPublishedForAdmin\(supabase, section, limit\)/);
   // 쇼핑 글 목록은 예전 그대로 쇼핑 섹션만
   assert.match(src("src", "lib", "shop-posts.ts"), /notion_url:content->notion->>url"\),\n    "shop",/);
 });
@@ -221,6 +227,7 @@ test("글별 조회수: 오늘·7일·30일 합계, 30일 0 인 글·지운 글�
     { id: "a", slug: "s-a", title: "쇼핑 A", section: null },
     { id: "b", slug: "i-b", title: "생활 B", section: "info" },
     { id: "c", slug: "s-c", title: "옛날만 C", section: null },
+    { id: "d", slug: "b-d", title: "블로그 D", section: "blog" },
   ];
   const views = [
     { post_id: "a", view_day: today, view_count: 3 },
@@ -230,12 +237,17 @@ test("글별 조회수: 오늘·7일·30일 합계, 30일 0 인 글·지운 글�
     { post_id: "c", view_day: "2026-10-19", view_count: 9 }, // 30일 밖 → 글째로 빠짐
     { post_id: "gone", view_day: today, view_count: 7 }, // 지운 글
     { post_id: "b", view_day: today, view_count: 0 },
+    { post_id: "d", view_day: "2026-11-15", view_count: 2 },
   ];
   const rows = aggregatePostViews(views, posts, today);
   assert.deepEqual(rows.map((r) => [r.path, r.today, r.week, r.month]), [
     ["/shop/s-a", 3, 5, 10],
     ["/info/i-b", 0, 0, 4],
+    ["/blog/b-d", 0, 2, 2],
   ]);
+  // 섹션 라벨 (대시보드 표 앞 작은 칸) — 블로그 글이 쇼핑으로 잘못 보이지 않게
+  assert.deepEqual(rows.map((r) => sectionLabel(r.section)), ["쇼핑", "생활정보", "블로그"]);
+  assert.match(readFileSync(join(process.cwd(), "src", "app", "admin", "page.tsx"), "utf8"), /글별 조회수 \(쇼핑·생활정보·블로그/);
   // 2026-11-21 사장님 결정: 대시보드에는 오늘 조회된 글만, 오늘 많은 순
   assert.deepEqual(todayRows(rows).map((r) => r.path), ["/shop/s-a"]);
   assert.deepEqual(todayRows([{ ...rows[0], today: 1 }, { ...rows[1], today: 5 }]).map((r) => r.path), ["/info/i-b", "/shop/s-a"]);

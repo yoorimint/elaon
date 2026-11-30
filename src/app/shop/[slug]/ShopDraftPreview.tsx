@@ -4,7 +4,7 @@
 // 1) 주소를 아는 사람용 초안 조회 RPC(get_shop_post_by_slug, anon 키로 됨) — 예전 서버 미리보기와 같은 화면
 // 2) RPC 가 없거나(SQL 미실행) 못 찾으면 관리자 로그인 조회 — 조회 권한은 Supabase RLS(관리자만 초안 읽기)가 보장
 // 매번 새로 불러오므로 사진 등록 직후 새로고침해도 바로 보인다.
-// 섹션(쇼핑 /shop · 생활정보 /info)이 다른 글은 "찾을 수 없음" — 같은 테이블이라 slug 로는 섞여 나온다 (src/lib/post-section.ts)
+// 섹션(쇼핑 /shop · 생활정보 /info · 블로그 /blog)이 다른 글은 "찾을 수 없음" — 같은 테이블이라 slug 로는 섞여 나온다 (src/lib/post-section.ts)
 
 import { useEffect, useState } from "react";
 import Link from "next/link";

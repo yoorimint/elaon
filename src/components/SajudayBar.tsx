@@ -1,5 +1,5 @@
 // 하단 고정 바: 사주데이(사장님의 다른 사이트) 이미지 한 장. 설정은 src/lib/ads-config.ts SAJUDAY_BAR.
-// 쓰는 곳: 생활정보 글 화면(medium "info_bottom"), 주소모음 전체(CoupangBottomBanner 가 "picks_bottom").
+// 쓰는 곳: 생활정보 글 화면(medium "info_bottom"), 블로그 글 화면("blog_bottom"), 주소모음 전체(CoupangBottomBanner 가 "picks_bottom").
 // - 틀은 BottomBarFrame (--bottom-ad-h 공유 — 글 끝이 바에 가려지지 않게). 쿠팡 고지 문구는 없음(제휴 링크가 아님).
 // - 다른 사이트로 가는 같은 링크가 여러 화면에 붙으므로 nofollow (검색엔진이 링크 주고받기로 오해하지 않게), 새 창으로 연다.
 // - width/height 를 적어 이미지가 늦게 떠도 화면이 밀리지 않게 한다.

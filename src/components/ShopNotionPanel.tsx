@@ -1,11 +1,12 @@
 "use client";
 
 // 관리자 "📒 노션" 탭: 노션 → 사이트 발행 상태와 버튼 두 개, 발행 일정 설정, 사장님용 사용 안내.
-// 섹션 둘을 나란히 보여 준다 (src/lib/notion-section.ts): 노션 "쇼핑 글" → /shop, 노션 "일반 글" → 생활정보 /info.
-//  - "수정만 지금 반영"(기본): 두 섹션 모두 공개 글 갱신·내림만 — 대기 글은 그대로 다음 발행 시각에 (사장님 결정: 수정 하나 반영하려다 대기 글이 한꺼번에 올라가지 않게)
-//  - "대기 글까지 전부 지금 올리기"(보조, 확인 창): 두 섹션 모두 대기 글까지 제한 없이 전부
+// 섹션 셋을 나란히 보여 준다 (src/lib/notion-section.ts): 노션 "쇼핑 글" → /shop, 노션 "일반 글" → 생활정보 /info,
+// 노션 "블로그 글"(블로그 페이지 아래) → 블로그 /blog.
+//  - "수정만 지금 반영"(기본): 모든 섹션 공개 글 갱신·내림만 — 대기 글은 그대로 다음 발행 시각에 (사장님 결정: 수정 하나 반영하려다 대기 글이 한꺼번에 올라가지 않게)
+//  - "대기 글까지 전부 지금 올리기"(보조, 확인 창): 모든 섹션 대기 글까지 제한 없이 전부
 // 예약 실행(매시 2분, 서버 crontab → 사이트 API — scripts/server/notion-cron.sh)의 마지막 결과는 섹션마다
-// shop_config.notion_sync.lastRun(쇼핑)·notion_sync.info.lastRun(일반 글)에서 읽는다.
+// shop_config.notion_sync.lastRun(쇼핑)·notion_sync.info.lastRun(일반 글)·notion_sync.blog.lastRun(블로그 글)에서 읽는다.
 // 버튼은 같은 동기화 모듈을 서버에서 바로 돌린다 (src/app/api/shop/notion-sync).
 
 import { useState } from "react";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/notion-shop";
 import { NOTION_SECTIONS, summaryOf, type NotionSyncResponse } from "@/lib/notion-section";
 import { daysLabel, hourLabel, kstDateHourLabel, nextPublishAt, type NotionSchedule } from "@/lib/notion-schedule";
-import { POST_SECTIONS, SECTION_META, sectionPostPath, type PostSection } from "@/lib/post-section";
+import { POST_SECTIONS, SECTION_META, bySection, sectionPostPath, type PostSection } from "@/lib/post-section";
 import { publishOneFromNotion, syncFromNotion } from "@/lib/shop-posts";
 import type { ShopConfig } from "@/lib/shop-config";
 import { ShopNotionSchedule } from "@/components/ShopNotionSchedule";
@@ -38,11 +39,12 @@ const ACTION_LABEL: Record<SyncItem["action"], { text: string; cls: string }> = 
 
 const SHOP_DB = NOTION_SECTIONS.shop.dbTitle;
 const INFO_DB = NOTION_SECTIONS.info.dbTitle;
+const BLOG_DB = NOTION_SECTIONS.blog.dbTitle;
 
 // 섹션 제목 "쇼핑 글 → 쇼핑(/shop)"
 const sectionTitle = (s: PostSection) => `${NOTION_SECTIONS[s].dbTitle} → ${SECTION_META[s].name} (${SECTION_META[s].path})`;
 
-// 확인 창의 대기 편수: 두 섹션 모두 알 때만 합계 (하나라도 모르면 일반 문구)
+// 확인 창의 대기 편수: 모든 섹션을 알 때만 합계 (하나라도 모르면 일반 문구)
 function knownQueuedAll(latest: Record<PostSection, NotionSyncSummary | undefined>): number | null {
   let sum = 0;
   for (const s of POST_SECTIONS) {
@@ -80,7 +82,7 @@ export function ShopNotionPanel({
   async function run(mode: SyncMode) {
     if (mode === "all") {
       // 가장 최근 결과 (방금 결과 → 마지막 예약 실행)
-      const latest = { shop: resultOf("shop") ?? lastOf("shop"), info: resultOf("info") ?? lastOf("info") };
+      const latest = bySection((s) => resultOf(s) ?? lastOf(s));
       const n = knownQueuedAll(latest);
       const at = latest.shop?.at;
       if (!confirm(publishAllConfirmText(n, n !== null && at ? timeAgo(at) : undefined))) return;
@@ -119,7 +121,8 @@ export function ShopNotionPanel({
           <div className="min-w-0">
             <h2 className="font-bold">노션에서 글 가져오기</h2>
             <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-              노션 &lsquo;{SHOP_DB}&rsquo;은 <b>쇼핑</b>(/shop)으로, &lsquo;{INFO_DB}&rsquo;은 <b>생활정보</b>(/info)로 올라가요. 상태를{" "}
+              노션 &lsquo;{SHOP_DB}&rsquo;은 <b>쇼핑</b>(/shop)으로, &lsquo;{INFO_DB}&rsquo;은 <b>생활정보</b>(/info)로, &lsquo;{BLOG_DB}&rsquo;은{" "}
+              <b>블로그</b>(/blog)로 올라가요. 상태를{" "}
               <b>{STATUS_LABEL.publish}</b>으로 바꾸면 아래 <b>발행 일정</b>(섹션마다 따로)의 시각마다 정한 편수씩 대기열 순서대로 공개돼요
               {shopSch.hours.length ? ` (쇼핑: ${daysLabel(shopSch)} ${shopSch.hours.map(hourLabel).join("·")}마다 ${shopSch.perRun}편)` : " (쇼핑: 자동 발행 꺼짐)"}. 이미 공개된 글의
               수정·내림은 매시간 저절로 반영돼요.
@@ -156,10 +159,10 @@ export function ShopNotionPanel({
           </div>
           <ul className="mt-2 space-y-0.5 text-xs leading-relaxed text-neutral-500">
             <li>
-              <b>{SYNC_BUTTON.updates}</b>: 두 데이터베이스 모두 공개된 글의 수정·내림(휴지통 포함)을 노션 전체를 확인해 바로 반영해요. 대기 중인 새 글은 올리지 않아요.
+              <b>{SYNC_BUTTON.updates}</b>: 모든 데이터베이스의 공개된 글의 수정·내림(휴지통 포함)을 노션 전체를 확인해 바로 반영해요. 대기 중인 새 글은 올리지 않아요.
             </li>
             <li>
-              <b>{SYNC_BUTTON.all}</b>: 두 데이터베이스 모두 대기 중인 새 글까지 발행 일정과 상관없이 <b>한꺼번에 전부</b> 공개해요 (누르면 한 번 더 물어봐요).
+              <b>{SYNC_BUTTON.all}</b>: 모든 데이터베이스의 대기 중인 새 글까지 발행 일정과 상관없이 <b>한꺼번에 전부</b> 공개해요 (누르면 한 번 더 물어봐요).
             </li>
             <li>
               <b>1편만 지금 올리기</b>: 그 데이터베이스 대기 글 중 맨 앞 1편만 발행 일정과 상관없이 바로 공개해요 (누르면 한 번 더 물어봐요).
@@ -183,7 +186,7 @@ export function ShopNotionPanel({
         )}
         {error && <p className="mt-3 text-sm text-red-600">가져오기 실패: {error}</p>}
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
           {POST_SECTIONS.map((sec) => {
             const now = resultOf(sec);
             const last = lastOf(sec);
@@ -207,7 +210,7 @@ export function ShopNotionPanel({
         </div>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
         {POST_SECTIONS.map((sec) => (
           <ShopNotionSchedule
             key={sec}
@@ -325,24 +328,24 @@ function NotionHelp() {
           → <b>New integration</b> (내부용, 이름 예: eloan 쇼핑).
         </li>
         <li>
-          만든 통합의 <b>Configuration</b> 탭 → 권한에서 <b>Read content · Update content · Insert content</b> 세 개를 켜기 (읽기: 글 가져오기, 업데이트: &lsquo;{PROP.siteUrl}&rsquo;·&lsquo;{PROP.memo}&rsquo; 쓰기, 삽입: &lsquo;{SHOP_DB}&rsquo;·&lsquo;{INFO_DB}&rsquo; 데이터베이스 만들기).
+          만든 통합의 <b>Configuration</b> 탭 → 권한에서 <b>Read content · Update content · Insert content</b> 세 개를 켜기 (읽기: 글 가져오기, 업데이트: &lsquo;{PROP.siteUrl}&rsquo;·&lsquo;{PROP.memo}&rsquo; 쓰기, 삽입: &lsquo;{SHOP_DB}&rsquo;·&lsquo;{INFO_DB}&rsquo;·&lsquo;{BLOG_DB}&rsquo; 데이터베이스 만들기).
         </li>
         <li>
           같은 화면의 <b>API token</b> → Show → 복사 → 이 화면 <b>⚙️ 설정</b> 탭 &lsquo;노션 토큰&rsquo; 칸에 붙여넣고 저장 (채팅·메신저로 보내지 마세요).
         </li>
         <li>
-          노션에서 쇼핑 글 부모 페이지를 열고 오른쪽 위 <b>•••</b> → <b>Add connections</b>(연결 추가) → 방금 만든 통합 선택.
+          노션에서 쇼핑 글 부모 페이지와 <b>블로그</b> 페이지를 각각 열고 오른쪽 위 <b>•••</b> → <b>Add connections</b>(연결 추가) → 방금 만든 통합 선택.
         </li>
         <li>
-          위 <b>{SYNC_BUTTON.updates}</b>을 한 번 누르면(또는 다음 매시 예약 실행 때) 부모 페이지 아래에 &lsquo;{SHOP_DB}&rsquo;·&lsquo;{INFO_DB}&rsquo; 데이터베이스가 생겨요 (이미 있으면 그대로 써요). 칸 구성은 둘이 같아요. 데이터베이스 이름·속성 이름은 바꾸지 마세요.
+          위 <b>{SYNC_BUTTON.updates}</b>을 한 번 누르면(또는 다음 매시 예약 실행 때) 부모 페이지 아래에 &lsquo;{SHOP_DB}&rsquo;·&lsquo;{INFO_DB}&rsquo;, 블로그 페이지 아래에 &lsquo;{BLOG_DB}&rsquo; 데이터베이스가 생겨요 (이미 있으면 그대로 써요). 칸 구성은 셋이 같아요. 데이터베이스 이름·속성 이름은 바꾸지 마세요.
         </li>
       </ol>
 
       <h2 className="mt-5 font-bold">글 쓰고 올리기</h2>
       <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[13px] text-neutral-700 dark:text-neutral-300">
         <li>
-          쇼핑(쿠팡 파트너스) 글은 &lsquo;{SHOP_DB}&rsquo;, 그 밖의 생활정보 글은 &lsquo;{INFO_DB}&rsquo;에서 새 페이지 → &lsquo;{PROP.title}&rsquo;, &lsquo;{PROP.category}&rsquo;(선택),
-          &lsquo;{PROP.description}&rsquo;(비우면 본문 앞부분으로 자동). 쓰는 방법·상태 바꾸기는 둘이 똑같아요.
+          쇼핑(쿠팡 파트너스) 글은 &lsquo;{SHOP_DB}&rsquo;, 생활정보 글은 &lsquo;{INFO_DB}&rsquo;, 직접 겪고 쓴 블로그 글은 &lsquo;{BLOG_DB}&rsquo;에서 새 페이지 → &lsquo;{PROP.title}&rsquo;,
+          &lsquo;{PROP.category}&rsquo;(선택), &lsquo;{PROP.description}&rsquo;(비우면 본문 앞부분으로 자동). 쓰는 방법·상태 바꾸기는 셋이 똑같아요.
         </li>
         <li>
           본문은 평소처럼: 문단·소제목·목록·표(첫 행이 머리)·사진(노션에 올린 사진은 사이트로 복사돼요). 인용·콜아웃은 문단으로, 토글은 펼쳐서 들어가요.
@@ -351,7 +354,7 @@ function NotionHelp() {
           쿠팡 파트너스 링크(<code>link.coupang.com/a/…</code>)를 <b>한 줄에 링크만</b> 넣거나 북마크로 넣으면 그 자리에 구매 버튼이 생겨요. 문장 속 링크는 쓴 그대로 링크로 옮겨요. 링크 형식은 검사하지 않아요 — 다만 일반 쿠팡 주소(coupang.com/vp/…)는 수수료가 안 잡히니 "사이트 메모"에 알려 드려요.
         </li>
         <li>
-          쿠팡 파트너스 고지 문구는 사이트가 글 맨 위에 자동으로 넣어요 (따로 안 써도 돼요). &lsquo;{INFO_DB}&rsquo;은 쿠팡 링크가 없어도 되고, 링크가 있는 글에만 고지 문구가 붙어요.
+          쿠팡 파트너스 고지 문구는 사이트가 글 맨 위에 자동으로 넣어요 (따로 안 써도 돼요). &lsquo;{INFO_DB}&rsquo;·&lsquo;{BLOG_DB}&rsquo;은 쿠팡 링크가 없어도 되고, 링크가 있는 글에만 고지 문구가 붙어요.
         </li>
         <li>
           &lsquo;{PROP.status}&rsquo;를 <b>{STATUS_LABEL.publish}</b>으로 → 위 <b>발행 일정</b>의 시각마다 정한 편수씩 대기열 순서로 공개 (일정은 데이터베이스마다 따로. 기다리는 동안 &lsquo;{PROP.memo}&rsquo;에 &ldquo;발행 대기 — n번째, 예정 약 …&rdquo;), 공개되면 &lsquo;{PROP.siteUrl}&rsquo;에 글 주소가 적혀요. 기다리지 않고 바로 올리려면 위 <b>{SYNC_BUTTON.all}</b> (대기 글이 전부 같이 올라가요). 문제가 있으면 발행하지 않고 &lsquo;{PROP.memo}&rsquo;에 이유를 적어요.

@@ -1,6 +1,7 @@
 // 노션 → 사이트 글 동기화 (서버 전용). 섹션마다 따로 돈다 (src/lib/notion-section.ts):
-//  쇼핑 글(노션 "쇼핑 글" → /shop), 일반 글(노션 "일반 글" → 생활정보 /info). 규칙·검사는 두 섹션이 똑같고,
-//  다른 점은 데이터베이스 이름, 사이트 주소(/shop·/info), 글의 content.section, pair_key 앞부분, 상태·일정 저장 위치뿐이다.
+//  쇼핑 글(노션 "쇼핑 글" → /shop), 일반 글(노션 "일반 글" → 생활정보 /info), 블로그 글(노션 "블로그 글" → /blog).
+//  규칙·검사는 모든 섹션이 똑같고, 다른 점은 데이터베이스 이름·부모 페이지, 사이트 주소(/shop·/info·/blog), 글의 content.section,
+//  pair_key 앞부분, 상태·일정 저장 위치뿐이다.
 // 예약 실행(서버 crontab 매시 2분 → src/app/api/shop/notion-sync), 관리자 버튼 두 개(같은 라우트 — "수정만 지금 반영"·"대기 글까지 전부 지금 올리기"),
 // GitHub Actions 수동 실행(scripts/shop/notion-sync.ts)이 모두 이 runNotionSync 하나를 쓴다. 노션·DB·사진 저장은 deps 로 받아서 테스트에서 목업으로 바꿔 끼운다.
 //
@@ -11,7 +12,7 @@
 //  - 상태=발행: 본문을 가져와 변환·검사 → 통과하면 shop_posts 에 생성/갱신하고 공개. 같은 노션 페이지는 언제나 같은 글(같은 주소)
 //    노션이 안 바뀌었으면(last_edited_time 같음) 건너뜀 → 사진을 다시 올리지 않는다
 //    검사 실패(제목 없음·본문 없음·사진 복사 실패 등 — src/lib/notion-shop.ts convertNotionBlocks)는 발행하지 않고 노션 "사이트 메모"에 이유를 적는다
-//    (쿠팡 링크는 두 섹션 모두 필수가 아니다 — 쇼핑 글도 2026-11-14 사장님 결정으로 링크 없이 발행. 일반 쿠팡 주소는 메모 알림만)
+//    (쿠팡 링크는 모든 섹션에서 필수가 아니다 — 쇼핑 글도 2026-11-14 사장님 결정으로 링크 없이 발행. 일반 쿠팡 주소는 메모 알림만)
 //    이미 공개된 글을 고쳤는데 실패하면 사이트에는 이전 글이 그대로 남는다
 //  - 상태=내림, 또는 노션에서 페이지를 휴지통으로 → 사이트 글을 초안으로 내림 (삭제하지 않음)
 //  - 상태=작성중 → 아무것도 안 함 (src/lib/notion-shop.ts decidePage 주석)
@@ -185,7 +186,7 @@ export function notionSlug(page: Pick<NPage, "id" | "created_time">): string {
   return `${day}-${shortHash(page.id.replace(/-/g, ""), 6)}`;
 }
 
-// 사이트 글 ↔ 노션 페이지 연결 키. 쇼핑은 예전 그대로 notion:<pageId>, 일반 글은 notion-info:<pageId>
+// 사이트 글 ↔ 노션 페이지 연결 키. 쇼핑은 예전 그대로 notion:<pageId>, 일반 글은 notion-info:<pageId>, 블로그 글은 notion-blog:<pageId>
 export const pairKeyOf = (pageId: string, section: PostSection = "shop") => `${NOTION_SECTIONS[section].pairPrefix}${pageId}`;
 
 // 노션 페이지마다 정해진 글 id (uuid 모양). 사진 폴더(shop-images/<글 id>/)도 이 id 라서,
@@ -539,7 +540,7 @@ async function publishPage(
   };
   const content: ShopManualContent & { notion: ShopNotionRef } = {
     kind: "manual",
-    ...sectionField(section), // 생활정보 글만 section: "info" (쇼핑 글은 칸 없음 — 예전 그대로)
+    ...sectionField(section), // 생활정보 글은 section: "info", 블로그 글은 "blog" (쇼핑 글은 칸 없음 — 예전 그대로)
     blocks,
     ...(props.category ? { category: props.category } : {}),
     ...(disclosure ? { disclosure } : {}),

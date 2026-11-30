@@ -13,7 +13,8 @@ import { GET as usageRouteGet } from "@/app/api/admin/usage/route";
 import { IWINV_FREE, kstDayStart, parseProcNetDev, parseTrafficLog, parseUptime, sentBetween, summarizeTraffic, type TrafficSample } from "@/lib/server-traffic";
 import { ALERT_RATIO, FREE_LIMITS, estimateDb, formatBytes, judgeUsage, overAlert, percentOf, rowBytes, usageLevel, walkBucket, type StorageEntry } from "@/lib/usage-calc";
 import { buildUsageReport, createUsageReporter, handleUsageRequest, meter, readServerTraffic, type UsageDeps, type UsageReport } from "@/lib/usage-report";
-import type { SupabaseUsage } from "@/lib/supabase-usage";
+import { measureDb, type SupabaseUsage } from "@/lib/supabase-usage";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 let passed = 0;
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -67,6 +68,51 @@ async function main() {
     assert.equal(r.totalBytes, 20000);
     assert.equal(r.totalPosts, 14);
     assert.equal(rowBytes({ t: "가" }), Buffer.byteLength('{"t":"가"}')); // 한글은 UTF-8 3바이트
+  });
+
+  // 2026-11-30 블로그 섹션: 글 수가 섹션별로 (블로그 글이 쇼핑 수에 섞이지 않게 — 섹션 조건은 src/lib/post-section.ts whereSection)
+  await test("DB 글 수: 쇼핑·생활정보·블로그 섹션마다 따로 센다 (블로그 글은 쇼핑에 안 섞임)", async () => {
+    const sections = [undefined, undefined, "info", "blog", "blog", "INFO"];
+    const rows = sections.map((section, i) => ({ id: `p${i}`, created_at: `2026-11-2${i}`, content: section ? { section } : {} }));
+    const sectionOfRow = (r: (typeof rows)[number]) => (r.content as { section?: string }).section ?? null;
+    // 쓰는 조건만 흉내: eq(content->>section, x) / or(…is.null,…not.in.(a,b))
+    const client = {
+      from() {
+        let keep = (_r: (typeof rows)[number]) => true;
+        let head = false;
+        const b = {
+          select(_c: string, o?: { head?: boolean }) {
+            head = !!o?.head;
+            return b;
+          },
+          eq(_col: string, v: string) {
+            keep = (r) => sectionOfRow(r) === v;
+            return b;
+          },
+          or(f: string) {
+            const m = /\.is\.null,.+\.not\.in\.\(([^)]*)\)$/.exec(f);
+            assert.ok(m, `모르는 조건: ${f}`);
+            const list = m[1].split(",");
+            keep = (r) => sectionOfRow(r) === null || !list.includes(String(sectionOfRow(r)));
+            return b;
+          },
+          order: () => b,
+          limit: () => b,
+          then(resolve: (v: unknown) => unknown) {
+            const got = rows.filter(keep);
+            return Promise.resolve(resolve(head ? { count: got.length, error: null } : { data: got, error: null }));
+          },
+        };
+        return b;
+      },
+    } as unknown as SupabaseClient;
+    const db = await measureDb(client);
+    assert.deepEqual(db.sections.map((x) => [x.key, x.section, x.count]), [
+      ["shop", "쇼핑", 3], // 칸 없음 2 + 모르는 값 "INFO" 1
+      ["info", "생활정보", 1],
+      ["blog", "블로그", 2],
+    ]);
+    assert.equal(db.totalPosts, rows.length);
   });
 
   await test("한도 대비: % 계산과 70% 판정 (정확히 70% 부터 경고)", () => {

@@ -4,7 +4,7 @@
 // 다른 곳에서 쓴 글을 붙여넣으면 사진 자리·구매 버튼 자리를 자동으로 만들고, 사진은 사이트에 올리고,
 // 구매 링크는 쿠팡 파트너스 링크를 붙여넣어 건다.
 // 탭: 📒 노션(노션 "쇼핑 글" → 사이트 발행, 2026-11-14~ 기본) / ✍️ 붙여넣어 초안 만들기(예비) / 📝 초안 / ✅ 발행된 글 /
-//     📰 생활정보 글(공개된 /info 글과 조회수 — 보기 전용, 고치기는 노션) / ⚙️ 설정(쿠팡 파트너스 API 키·노션 토큰·챗GPT 연결·고지 문구)
+//     📰 생활정보 글·✍️ 블로그 글(공개된 /info·/blog 글과 조회수 — 보기 전용, 고치기는 노션) / ⚙️ 설정(쿠팡 파트너스 API 키·노션 토큰·챗GPT 연결·고지 문구)
 // 맨 위 "사용량" 카드: 무료 한도(Supabase 사진·DB, iwinv 서버 트래픽) — src/components/AdminUsageCard.tsx
 // 매시간 AI 자동 글은 꺼 둠 (.github/workflows/shop-post.yml). 자동 글 설정 화면(실행·상품 선정·정보 수집·직접 입력 상품·
 // 실행 기록·Gemini/Claude/네이버 키)은 화면에서만 뺐다 — 코드(scripts/shop, ShopRunsAdmin 등)와 저장된 값은 그대로.
@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminNav } from "@/components/AdminNav";
 import { AdminUsageCard } from "@/components/AdminUsageCard";
-import { InfoAdminPosts } from "@/components/InfoAdminPosts";
+import { SectionAdminPosts } from "@/components/SectionAdminPosts";
 import { ShopAdminPosts } from "@/components/ShopAdminPosts";
 import { ShopApiKeys } from "@/components/ShopApiKeys";
 import { ShopChatGptTool } from "@/components/ShopChatGptTool";
@@ -25,13 +25,14 @@ import { sectionSchedule, sectionState } from "@/lib/notion-section";
 import { bySection } from "@/lib/post-section";
 import { DEFAULT_POST_DISCLOSURE } from "@/lib/shop-post-types";
 
-type Tab = "notion" | "paste" | "draft" | "published" | "info" | "settings";
+type Tab = "notion" | "paste" | "draft" | "published" | "info" | "blog" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "notion", label: "📒 노션" },
   { id: "paste", label: "✍️ 붙여넣어 초안 만들기" },
   { id: "draft", label: "📝 초안" },
   { id: "published", label: "✅ 발행된 글" },
   { id: "info", label: "📰 생활정보 글" },
+  { id: "blog", label: "✍️ 블로그 글" },
   { id: "settings", label: "⚙️ 설정" },
 ];
 
@@ -89,7 +90,7 @@ export default function AdminShopPage() {
       <div className="mb-2">
         <h1 className="text-2xl sm:text-3xl font-bold">쇼핑 글 관리</h1>
         <p className="mt-1 text-sm text-neutral-500">
-          노션 &lsquo;쇼핑 글&rsquo;(→ 쇼핑)·&lsquo;일반 글&rsquo;(→ 생활정보)에서 쓰고 상태를 &lsquo;발행&rsquo;으로 바꾸면 사이트에 올라가요. 다른 곳에서 쓴 글을 붙여넣어 만들 수도 있어요.
+          노션 &lsquo;쇼핑 글&rsquo;(→ 쇼핑)·&lsquo;일반 글&rsquo;(→ 생활정보)·&lsquo;블로그 글&rsquo;(→ 블로그)에서 쓰고 상태를 &lsquo;발행&rsquo;으로 바꾸면 사이트에 올라가요. 다른 곳에서 쓴 글을 붙여넣어 만들 수도 있어요.
         </p>
       </div>
       <AdminNav />
@@ -120,7 +121,7 @@ export default function AdminShopPage() {
 
       {tab === "notion" && (
         <ShopNotionPanel
-          // 섹션(쇼핑 글·일반 글)마다 상태·일정 — 한 칸 안에 나눠 저장 (src/lib/notion-section.ts)
+          // 섹션(쇼핑 글·일반 글·블로그 글)마다 상태·일정 — 한 칸 안에 나눠 저장 (src/lib/notion-section.ts)
           // 칸이 없으면(SQL 미실행) undefined, 설정을 못 읽었으면 null
           states={config ? ("notion_sync" in config ? bySection((s) => sectionState(config.notion_sync, s)) : undefined) : null}
           // 발행 일정 칸이 없으면(shop-notion-cron.sql 미실행) undefined → 화면은 기본 일정을 보여 주고 저장은 막는다. 설정을 못 읽었으면 null
@@ -161,7 +162,8 @@ export default function AdminShopPage() {
         />
       )}
 
-      {tab === "info" && <InfoAdminPosts />}
+      {/* key: 탭을 바꾸면 목록을 새로 그린다 (앞 섹션 목록이 잠깐 남지 않게) */}
+      {(tab === "info" || tab === "blog") && <SectionAdminPosts key={tab} section={tab} />}
 
       {tab === "settings" && <SettingsTab config={config} onSaved={load} />}
     </main>

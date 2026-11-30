@@ -11,6 +11,7 @@
 //  - 박스(노션 콜아웃)·인용: 안의 블록을 같은 규칙으로 그리되 여백을 촘촘하게. 콜아웃 색은 BOX_BG·BOX_TEXT (노션 색 이름 → 라이트·다크 색)
 //  - 구매 버튼 문구: 노션 링크 글자(label)가 있으면 그대로, 없으면 기본 "쿠팡에서 가격 보기". 사진 캡션은 사진 아래에
 //  - 생활정보 글(content.section = "info", /info — src/lib/post-section.ts): 머리 경로 "홈 / 생활정보", 관련 글 없음.
+//    블로그 글(content.section = "blog", /blog)도 같은 규칙 — 머리 경로 "홈 / 블로그".
 //    쿠팡 파트너스 고지·가격 안내 문구는 쿠팡 링크가 있는 글에만 (쇼핑 글은 예전처럼 언제나)
 
 import { ImageIcon } from "lucide-react";
@@ -86,6 +87,7 @@ const isNote = (text: string) => /^\s*※/.test(text);
 const LOOK: Record<PostSection, { byline: string; coupangOnly: boolean; related: boolean }> = {
   shop: { byline: "eloan 쇼핑", coupangOnly: false, related: true },
   info: { byline: "eloan 생활정보", coupangOnly: true, related: false },
+  blog: { byline: "eloan 블로그", coupangOnly: true, related: false },
 };
 
 type RenderOpts = {

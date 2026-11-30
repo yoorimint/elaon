@@ -1,6 +1,8 @@
 // 자동 작성 비교글의 구조. 생성 스크립트(scripts/shop)와 사이트 화면이 같이 쓴다.
 // 이 파일은 Supabase 등 런타임 의존성 없이 타입만 둔다.
 
+import type { TaggedSection } from "./post-section";
+
 export type ShopPostStatus = "draft" | "published";
 
 // 글 안의 상품 사진 자리
@@ -205,8 +207,8 @@ export function mapBlocksDeep(blocks: ShopManualBlock[], fn: (b: ShopManualBlock
 
 export type ShopManualContent = {
   kind: "manual";
-  // 섹션: "info" = 생활정보(/info, 노션 "일반 글"). 없으면 쇼핑 — 판별은 src/lib/post-section.ts sectionOf 로만
-  section?: "info";
+  // 섹션: "info" = 생활정보(/info, 노션 "일반 글"), "blog" = 블로그(/blog, 노션 "블로그 글"). 없으면 쇼핑 — 판별은 src/lib/post-section.ts sectionOf 로만
+  section?: TaggedSection;
   blocks: ShopManualBlock[];
   category?: string; // 관련 글 묶음용 (AI 글의 content.category 와 같은 자리라 관련 글 조회가 그대로 동작)
   disclosure?: string; // 공정위 고지 문구 (작성 시점 설정값)

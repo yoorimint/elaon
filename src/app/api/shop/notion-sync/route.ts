@@ -1,6 +1,7 @@
 // POST /api/shop/notion-sync — 노션 → 사이트 동기화 (src/lib/notion-sync.ts) 를 부르는 두 경로.
-// 한 번 부르면 섹션 둘을 차례로 돈다: 노션 "쇼핑 글" → /shop, 노션 "일반 글" → 생활정보 /info (src/lib/notion-section.ts).
-// 상태·일정·발행 편수는 섹션마다 따로. 응답은 쇼핑 결과를 예전처럼 맨 위에, 일반 글 결과는 info 에.
+// 한 번 부르면 섹션 셋을 차례로 돈다: 노션 "쇼핑 글" → /shop, 노션 "일반 글" → 생활정보 /info,
+// 노션 "블로그 글"(부모 페이지가 따로 — 블로그 페이지) → /blog (src/lib/notion-section.ts).
+// 상태·일정·발행 편수는 섹션마다 따로. 응답은 쇼핑 결과를 예전처럼 맨 위에, 일반 글 결과는 info 에, 블로그 글 결과는 blog 에.
 //  1) 예약 실행: 서버 crontab 이 매시 2분 (scripts/server/notion-cron.sh, 배포가 설치). 옛 Supabase pg_cron(정각)이 와도 같은 규칙. 헤더 x-notion-cron-secret = shop_secrets.NOTION_CRON_SECRET
 //     → 이미 공개된 글의 갱신·내림은 매번 전부. 새 글은 관리자 화면 "발행 일정"의 발행 시각에만 정한 편수씩
 //       (발행 시각이 아니면 새 글은 건드리지 않음 — src/lib/notion-schedule.ts, 같은 시 중복 방지는 notion-sync.ts newAllowance)
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
   for (const section of publishOne ? [publishOne] : POST_SECTIONS) {
     const { summary, changedSlugs, newlyPublished } = await runNotionSync(
       syncDeps(sb, notionToken, { section }),
-      routeSyncOptions(kind, parentPageId(), startMs, mode, section, publishOne !== null),
+      routeSyncOptions(kind, parentPageId(section), startMs, mode, section, publishOne !== null),
     );
     summaries[section] = publishOne ? { ...summary, publishOne: true } : summary;
     if (changedSlugs.length) revalidateSection(section, changedSlugs);

@@ -1,4 +1,4 @@
-// 쇼핑(/shop)·생활정보(/info) 목록 화면 공용 (서버 컴포넌트). 1페이지는 원래 주소, 2페이지부터 /<섹션>/page/N
+// 쇼핑(/shop)·생활정보(/info)·블로그(/blog) 목록 화면 공용 (서버 컴포넌트). 1페이지는 원래 주소, 2페이지부터 /<섹션>/page/N
 // 페이지 계산은 src/lib/pagination.ts, 조회는 listPublishedPage (최신순, 그 섹션 공개 글만)
 
 import type { Metadata } from "next";
@@ -23,6 +23,13 @@ const LIST_TEXT: Record<PostSection, { title: string; lead: string; description:
     title: "생활정보 — 알아 두면 쓸모 있는 생활 정보",
     lead: "생활에 바로 쓸 수 있는 정보를 정리했어요.",
     description: "생활에 바로 쓸 수 있는 정보를 정리했습니다.",
+    rss: "/rss.xml",
+    cardMeta: (p) => (p.published_at ? formatDate(p.published_at) : ""),
+  },
+  blog: {
+    title: "블로그 — 직접 겪고 쓴 이야기",
+    lead: "직접 겪어 보고 느낀 것을 적었어요.",
+    description: "직접 겪어 보고 느낀 것을 솔직하게 적은 이야기입니다.",
     rss: "/rss.xml",
     cardMeta: (p) => (p.published_at ? formatDate(p.published_at) : ""),
   },

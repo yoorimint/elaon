@@ -183,7 +183,8 @@ export function createNotionClient(opts: NotionClientOptions) {
     if (Object.keys(missing).length) await request("PATCH", `/data_sources/${dataSourceId}`, { properties: missing });
   }
 
-  // 섹션 데이터베이스("쇼핑 글"·"일반 글" — src/lib/notion-section.ts) 찾기 → 없으면 만들기. 칸 구성은 두 섹션이 같다
+  // 섹션 데이터베이스("쇼핑 글"·"일반 글"·"블로그 글" — src/lib/notion-section.ts) 찾기 → 없으면 만들기. 칸 구성은 모든 섹션이 같다.
+  // 부모 페이지는 섹션마다 받는다 (블로그 글은 블로그 페이지 — notion-sync-store.ts parentPageId)
   //  1) 저장해 둔 id 가 살아 있으면 그것 (사장님이 이름을 바꿔도 이어서 쓴다)
   //  2) 부모 페이지 바로 아래에서 이름이 spec.title 인 데이터베이스
   //  3) 둘 다 없으면 새로 만든다

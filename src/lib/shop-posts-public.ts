@@ -1,6 +1,6 @@
 // shop_posts 공개 조회 중 서버·브라우저 양쪽에서 쓰는 것 (anon 키로 되는 조회만 — Supabase 클라이언트를 받아서 쓴다).
 // 서버: src/lib/shop-posts-server.ts, 브라우저: 초안 미리보기(src/app/shop/[slug]/ShopDraftPreview.tsx)
-// 테이블 하나를 쇼핑·생활정보가 같이 쓰므로 목록 조회에는 언제나 섹션 조건(whereSection — src/lib/post-section.ts)을 건다.
+// 테이블 하나를 쇼핑·생활정보·블로그가 같이 쓰므로 목록 조회에는 언제나 섹션 조건(whereSection — src/lib/post-section.ts)을 건다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { whereSection, type PostSection } from "./post-section";
@@ -107,7 +107,7 @@ export async function fetchShopGuideForInfo(sb: SupabaseClient, category: string
 }
 
 // 관리자 섹션 글 목록(조회수 표시용): 그 섹션의 공개 글만 (최신순). 공개 글이라 anon 키로도 읽힌다.
-// 지금은 관리자 "📰 생활정보 글" 탭이 쓴다 (src/components/InfoAdminPosts.tsx). 쇼핑 글 관리 목록(초안 포함·편집용)은 따로 — src/lib/shop-posts.ts listAllPosts
+// 지금은 관리자 "📰 생활정보 글"·"✍️ 블로그 글" 탭이 쓴다 (src/components/SectionAdminPosts.tsx). 쇼핑 글 관리 목록(초안 포함·편집용)은 따로 — src/lib/shop-posts.ts listAllPosts
 export type SectionAdminRow = Pick<ShopPost, "id" | "slug" | "title" | "created_at" | "published_at"> & {
   notion_url: string | null; // 노션에서 온 글이면 노션 페이지 주소 (content.notion.url)
 };

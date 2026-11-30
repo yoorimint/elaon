@@ -4,9 +4,9 @@ name: ops check
 # 사장님께 서버 명령을 시키지 않고 운영자(Claude)가 직접 확인하려고 만든 것 (2026-11-16 iwinv 이전 후).
 #  1) 바깥에서: 주요 페이지 응답 코드, 실제 HTTPS 인증서 만료일 (GitHub 서버에서 보므로 중계 없이 진짜 인증서)
 #  2) 서버 안(배포 계정 eloan, 읽기 전용 명령만): 서비스 상태·메모리·디스크·재부팅 필요 여부
-#  3) Supabase: 노션 예약 실행(서버 crontab → /api/shop/notion-sync) 마지막 기록 — 쇼핑 글·일반 글(생활정보) 섹션 각각
+#  3) Supabase: 노션 예약 실행(서버 crontab → /api/shop/notion-sync) 마지막 기록 — 쇼핑 글·일반 글(생활정보)·블로그 글 섹션 각각
 #     + 무료 한도 사용량(사진 저장 용량·글 수·DB 추정 — scripts/ops/usage.ts)
-#     + 글 조회수 표(shop_post_views)가 있는지와 최근 7일(한국시간) 합계 — 쇼핑·생활정보 섹션별
+#     + 글 조회수 표(shop_post_views)가 있는지와 최근 7일(한국시간) 합계 — 쇼핑·생활정보·블로그 섹션별
 # 저장소가 공개라 로그도 공개 — 비밀값·방문자 IP 는 찍지 않는다.
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
 
       - name: 바깥에서 페이지·인증서
         run: |
-          for p in / /picks /picks/study/megastudy /shop /info /community /login /admin/shop /sitemap.xml /rss.xml /backtest /stock/005930; do
+          for p in / /picks /picks/study/megastudy /shop /info /blog /community /login /admin/shop /sitemap.xml /rss.xml /backtest /stock/005930; do
             curl -s -o /dev/null -m 30 -w "$p %{http_code} %{time_total}s\n" "$SITE$p" || echo "$p 실패"
           done
           echo "--- eloan.kr → $(curl -sI -m 20 https://eloan.kr/ | grep -i '^location' | tr -d '\r')"
@@ -96,7 +96,8 @@ jobs:
               print("읽기 실패:", str(rows)[:200]); sys.exit(0)
           st = rows[0].get("notion_sync") or {}
           sch = rows[0].get("notion_schedule") or {}
-          # 섹션: 쇼핑 글은 칸 맨 위(예전 그대로), 일반 글(생활정보)은 하위 키 info (src/lib/notion-section.ts)
+          # 섹션: 쇼핑 글은 칸 맨 위(예전 그대로), 일반 글(생활정보)은 하위 키 info, 블로그 글은 하위 키 blog (src/lib/notion-section.ts)
+          SUB = ("info", "blog")
           def show(name, part, schedule, default):
               last = part.get("lastRun") or {}
               keep = {k: v for k, v in last.items() if k not in ("items",)}
@@ -104,12 +105,14 @@ jobs:
               print(f"[{name}] 발행 일정:", json.dumps(schedule, ensure_ascii=False) if schedule else f"저장 안 됨 → 기본값 {default}")
               print(f"[{name}] 이번 시 발행 기록:", json.dumps(part.get("publishSlot"), ensure_ascii=False))
               print(f"[{name}] 대기열:", len(part.get("queue") or {}), "편 · 데이터베이스:", part.get("databaseId") or "아직 없음")
-          show("쇼핑 글", {k: v for k, v in st.items() if k != "info"}, {k: v for k, v in sch.items() if k != "info"}, "1·9·17시 1편")
+          show("쇼핑 글", {k: v for k, v in st.items() if k not in SUB}, {k: v for k, v in sch.items() if k not in SUB}, "1·9·17시 1편")
           show("일반 글", st.get("info") or {}, sch.get("info"), "19시 1편")
+          show("블로그 글", st.get("blog") or {}, sch.get("blog"), "19시 1편")
           '
 
       # 글 조회수(supabase/shop-views.sql): 표가 실제로 있는지 + 최근 7일(한국시간, 오늘 포함) 합계를 섹션별로. 읽기만 한다.
-      # 조회수 표에는 글 id 만 있어 shop_posts 의 id·content->>section 을 따로 읽어 합친다 (섹션 규칙은 src/lib/post-section.ts 와 같게: "info" 만 생활정보)
+      # 조회수 표에는 글 id 만 있어 shop_posts 의 id·content->>section 을 따로 읽어 합친다
+      # (섹션 규칙은 src/lib/post-section.ts 와 같게: 정확히 "info" 면 생활정보, "blog" 면 블로그, 나머지는 쇼핑)
       - name: 글 조회수 (섹션별 최근 7일)
         env:
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -144,7 +147,8 @@ jobs:
           st, posts = get("shop_posts?select=id,section:content->>section&limit=10000")
           if st != 200 or not isinstance(posts, list):
               print("글 섹션 읽기 실패:", st, str(posts)[:200]); sys.exit(0)
-          section = {p["id"]: ("생활정보" if p.get("section") == "info" else "쇼핑") for p in posts}
+          NAMES = {"info": "생활정보", "blog": "블로그"}
+          section = {p["id"]: NAMES.get(p.get("section"), "쇼핑") for p in posts}
           week, day, read = collections.Counter(), collections.Counter(), collections.defaultdict(set)
           for v in views:
               s = section.get(v["post_id"], "알 수 없는 글")
@@ -152,7 +156,8 @@ jobs:
               if v.get("view_day") == str(today):
                   day[s] += int(v.get("view_count") or 0)
               read[s].add(v["post_id"])
-          for s in ["쇼핑", "생활정보"] + [k for k in week if k not in ("쇼핑", "생활정보")]:
+          ORDER = ["쇼핑", "생활정보", "블로그"]
+          for s in ORDER + [k for k in week if k not in ORDER]:
               print(f"[{s}] 최근 7일 {week[s]:,} · 오늘 {day[s]:,} · 조회된 글 {len(read[s])}편")
           PY
 
@@ -184,7 +189,7 @@ jobs:
           echo "::add-mask::$SECRET"
           curl -s -m 70 -o /tmp/r.json -w "응답 %{http_code} (%{time_total}s)\n" -X POST "$SITE/api/shop/notion-sync" \
             -H "content-type: application/json" -H "x-notion-cron-secret: $SECRET" -d '{}'
-          python3 -c 'import json; d=json.load(open("/tmp/r.json")); s=d.get("summary",d); i=s.get("info") if isinstance(s,dict) else None; print({k:v for k,v in s.items() if k not in ("items","info")} if isinstance(s,dict) else str(d)[:300]); print("일반 글:", {k:v for k,v in i.items() if k!="items"} if isinstance(i,dict) else "없음")' || head -c 300 /tmp/r.json
+          python3 -c 'import json; d=json.load(open("/tmp/r.json")); s=d.get("summary",d); sub={"info":"일반 글","blog":"블로그 글"}; print({k:v for k,v in s.items() if k not in ("items",*sub)} if isinstance(s,dict) else str(d)[:300]); [print(n+":", {k:v for k,v in s[key].items() if k!="items"} if isinstance(s,dict) and isinstance(s.get(key),dict) else "없음") for key,n in sub.items()]' || head -c 300 /tmp/r.json
 
       # 커뮤니티 실제 이용 현황 (글·댓글 수, 봇 제외) — 개인정보 없이 숫자만
       - name: 커뮤니티 이용 현황
@@ -201,7 +206,8 @@ jobs:
           echo "--- 최근 90일 사람 글 카테고리별"
           curl -s -m 20 "$SUPABASE_URL/rest/v1/posts?category=neq.bot&created_at=gte.$since90&select=category,created_at" -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys,collections; r=json.load(sys.stdin); print(dict(collections.Counter(x["category"] for x in r))); print("가장 최근:", max((x["created_at"] for x in r), default="없음"))'
 
-      # 쇼핑/생활정보 섹션 조회 조건이 실제 Supabase(PostgREST)에서 맞게 도는지 (src/lib/post-section.ts 와 같은 조건)
+      # 쇼핑/생활정보/블로그 섹션 조회 조건이 실제 Supabase(PostgREST)에서 맞게 도는지 (src/lib/post-section.ts 와 같은 조건 — 테스트가 같은지 확인)
+      # 세 조건 결과 수를 더하면 "전체 공개"와 같아야 한다 (글이 어느 섹션에도 안 들어가거나 두 곳에 들어가면 다름)
       - name: 섹션 조회 조건 확인
         if: contains(github.event.head_commit.message, '섹션조건')
         env:
@@ -210,8 +216,9 @@ jobs:
         run: |
           q() { curl -s -m 20 "$SUPABASE_URL/rest/v1/shop_posts?select=slug&status=eq.published&$1" -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(len(r) if isinstance(r,list) else r, [x["slug"] for x in r] if isinstance(r,list) else "")'; }
           echo "전체 공개: $(q '')"
-          echo "쇼핑 조건: $(q 'or=(content->>section.is.null,content->>section.neq.info)')"
+          echo "쇼핑 조건: $(q 'or=(content->>section.is.null,content->>section.not.in.(info,blog))')"
           echo "생활정보 조건: $(q 'content->>section=eq.info')"
+          echo "블로그 조건: $(q 'content->>section=eq.blog')"
 
       # 노션 링크가 어디에 속하는지 (읽기 전용) — 커밋 메시지에 '노션위치:<32자리 ID>'
       # 자동 발행 DB(쇼핑 글·일반 글) 안의 글인지, 따로 떨어진 페이지인지 본다. 제목·본문은 찍지 않는다 (로그 공개 대비)
@@ -244,7 +251,7 @@ jobs:
               print(f"   '상태' 칸: {'있음' if st else '없음'} · 값: {val} · 칸 이름들: {list(props)[:15]}")
           PY
 
-      # 섹션 대기 글 1편만 지금 올리기 (사장님 요청 때 운영자가 수동으로) — 커밋 메시지에 '한편발행:info' 또는 '한편발행:shop'
+      # 섹션 대기 글 1편만 지금 올리기 (사장님 요청 때 운영자가 수동으로) — 커밋 메시지에 '한편발행:info'·'한편발행:shop'·'한편발행:blog'
       - name: 대기 글 1편만 지금 올리기
         if: contains(github.event.head_commit.message, '한편발행:')
         env:
@@ -253,10 +260,74 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
         run: |
           SECTION=$(printf '%s' "$MSG" | grep -o '한편발행:[a-z]*' | head -1 | cut -d: -f2)
-          case "$SECTION" in shop|info) ;; *) echo "섹션 이름이 이상해요: $SECTION"; exit 1 ;; esac
+          case "$SECTION" in shop|info|blog) ;; *) echo "섹션 이름이 이상해요: $SECTION"; exit 1 ;; esac
           SECRET=$(curl -s -m 20 "$SUPABASE_URL/rest/v1/shop_secrets?name=eq.NOTION_CRON_SECRET&select=value" \
             -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r[0]["value"] if r else "")')
           echo "::add-mask::$SECRET"
           curl -s -m 70 -o /tmp/one.json -w "응답 %{http_code} (%{time_total}s)\n" -X POST "$SITE/api/shop/notion-sync" \
             -H "content-type: application/json" -H "x-notion-cron-secret: $SECRET" -d "{\"mode\":\"one\",\"section\":\"$SECTION\"}"
-          python3 -c 'import json,sys; d=json.load(open("/tmp/one.json")); s=(d.get("info") if sys.argv[1]=="info" else d) or {}; print({k:v for k,v in s.items() if k!="items"}); [print("-", i.get("action"), i.get("title"), i.get("slug")) for i in (s.get("items") or [])]' "$SECTION"
+          python3 -c 'import json,sys; d=json.load(open("/tmp/one.json")); s=(d if sys.argv[1]=="shop" else d.get(sys.argv[1])) or {}; print({k:v for k,v in s.items() if k!="items"}); [print("-", i.get("action"), i.get("title"), i.get("slug")) for i in (s.get("items") or [])]' "$SECTION"
+
+      # 블로그 페이지의 기존 하위 페이지(사장님이 먼저 써 둔 글)를 "블로그 글" 표 안으로 옮기기 — 커밋 메시지에 '블로그이동'
+      # (한 번만 쓰는 단계. 운영자가 검수한 뒤 실행한다 — 노션에 쓰는 단계라 커밋 메시지가 있을 때만 돈다)
+      #  1) shop_config.notion_sync.blog.dataSourceId (배포 뒤 매시 동기화가 표를 만들면 생김). 없으면 아무것도 안 하고 끝
+      #  2) 블로그 페이지 바로 아래 블록 중 type child_page 이고 제목에 "글쓰기 기준"이 없는 것만
+      #     POST /v1/pages/{id}/move {"parent":{"type":"data_source_id","data_source_id":…}} 로 표 안으로
+      #  3) 옮긴 페이지의 '상태'를 "작성중"(select)으로 — 바로 발행되지 않게 (사장님이 확인하고 '발행'으로 바꾼다)
+      # 저장소가 공개라 로그도 공개 — 제목·본문은 찍지 않고 옮긴 수·응답 코드·이동 전/후 id 만.
+      - name: 블로그 하위 페이지 표 안으로 옮기기
+        if: contains(github.event.head_commit.message, '블로그이동')
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BLOG_PAGE_ID: 40d7c350-4e17-8015-b19e-e0dd21b76b49
+        run: |
+          TOKEN=$(curl -s -m 20 "$SUPABASE_URL/rest/v1/shop_secrets?name=eq.NOTION_TOKEN&select=value" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r[0]["value"] if r else "")')
+          if [ -z "$TOKEN" ]; then echo "노션 토큰 없음"; exit 1; fi
+          echo "::add-mask::$TOKEN"
+          DS=$(curl -s -m 20 "$SUPABASE_URL/rest/v1/shop_config?id=eq.1&select=notion_sync" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print((((r[0].get("notion_sync") or {}).get("blog") or {}).get("dataSourceId") or "") if isinstance(r,list) and r else "")')
+          if [ -z "$DS" ]; then echo "아직 블로그 표가 없음 — 배포 뒤 매시 동기화가 만든 다음 실행"; exit 0; fi
+          echo "블로그 표 data source: $DS"
+          TOKEN="$TOKEN" DS="$DS" python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+          API = "https://api.notion.com/v1/"
+          HEAD = {"Authorization": "Bearer " + os.environ["TOKEN"], "Notion-Version": "2026-03-11", "Content-Type": "application/json"}
+          def call(method, path, body=None):
+              req = urllib.request.Request(API + path, method=method, headers=HEAD, data=json.dumps(body).encode() if body is not None else None)
+              time.sleep(0.4)  # 노션 요청 한도(초당 3번) 안에서
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return r.status, json.load(r)
+              except urllib.error.HTTPError as e:
+                  try:
+                      return e.code, json.load(e)
+                  except Exception:
+                      return e.code, {}
+          # 블로그 페이지 바로 아래 블록 (100개씩 이어 받기)
+          kids, cursor = [], None
+          while True:
+              st, d = call("GET", f"blocks/{os.environ['BLOG_PAGE_ID']}/children?page_size=100" + (f"&start_cursor={cursor}" if cursor else ""))
+              if st != 200:
+                  print("하위 블록 읽기 실패:", st, d.get("code")); raise SystemExit(1)
+              kids += d.get("results") or []
+              if not d.get("has_more"):
+                  break
+              cursor = d.get("next_cursor")
+          # 제목은 고르는 데만 쓰고 찍지 않는다
+          targets = [b["id"] for b in kids if b.get("type") == "child_page" and "글쓰기 기준" not in ((b.get("child_page") or {}).get("title") or "")]
+          skipped = sum(1 for b in kids if b.get("type") == "child_page") - len(targets)
+          print(f"하위 페이지 {len(targets) + skipped}개 중 옮길 것 {len(targets)}개 (글쓰기 기준 {skipped}개는 그대로)")
+          moved = 0
+          for pid in targets:
+              st, d = call("POST", f"pages/{pid}/move", {"parent": {"type": "data_source_id", "data_source_id": os.environ["DS"]}})
+              parent = d.get("parent") or {}
+              print(f"- 이동 {st} · 전 {pid} → 후 {d.get('id')} · 새 부모 {parent.get('type')} {'(블로그 표)' if parent.get('data_source_id') == os.environ['DS'] else ''}")
+              if st != 200:
+                  print(f"  실패 코드: {d.get('code')}"); continue
+              moved += 1
+              st2, d2 = call("PATCH", f"pages/{d.get('id') or pid}", {"properties": {"상태": {"select": {"name": "작성중"}}}})
+              print(f"  상태 '작성중' {st2}" + ("" if st2 == 200 else f" · {d2.get('code')}"))
+          print(f"옮긴 페이지 {moved}개 / {len(targets)}개")
+          PY

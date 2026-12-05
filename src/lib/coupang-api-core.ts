@@ -227,4 +227,8 @@ export function parseDeeplinkResponse(json: unknown, sent: string[]): Map<string
   return out;
 }
 
+// 검색 API 가격은 쿠팡 기본 판매가 — 와우 회원 쿠폰·카테고리 쿠폰·카드 할인이 빠져 있다.
+// 2026-12-05 확인: 갤럭시 S26 256GB API 1,235,100원 ↔ 앱(와우쿠폰 18%) 1,148,640원. 가격을 알려 줄 때는 언제나 이 문구를 같이 붙인다.
+export const PRICE_CAVEAT = "가격은 쿠팡 기본 판매가라 와우 회원 쿠폰·카테고리 쿠폰·카드 할인이 빠져 있어, 앱에서 보이는 가격보다 높을 수 있어요.";
+
 export const priceText = (price: number | null) => (price === null ? null : `${Math.round(price).toLocaleString("ko-KR")}원`);

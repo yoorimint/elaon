@@ -11,7 +11,7 @@
 //  호출 제한은 도구 API 와 같은 제한기(IP별 분당·전체 분당, 전체는 토큰 통과 뒤에만 센다 — checkToolAccess).
 
 import { bearerToken } from "./admin-token";
-import { CoupangApiError, DEEPLINK_URLS_MAX, KEYWORD_MAX, SEARCH_LIMIT_MAX } from "./coupang-api-core";
+import { CoupangApiError, DEEPLINK_URLS_MAX, KEYWORD_MAX, PRICE_CAVEAT, SEARCH_LIMIT_MAX } from "./coupang-api-core";
 import type { CoupangClient } from "./coupang-api";
 import {
   NOT_CONFIGURED_MESSAGE,
@@ -90,7 +90,7 @@ const short = (s: string, n = 200) => (s.length > n ? `${s.slice(0, n)}…` : s)
 
 export function searchSummary(r: ToolSearchResult): string {
   const when = kstLabel(r.fetchedAt);
-  const head = `"${r.keyword}" 쿠팡 검색 결과 ${r.products.length}개 — ${when}(한국 시간) 기준, 가격·로켓배송 여부는 바뀔 수 있어요.`;
+  const head = `"${r.keyword}" 쿠팡 검색 결과 ${r.products.length}개 — ${when}(한국 시간) 기준, 가격·로켓배송 여부는 바뀔 수 있어요. ${PRICE_CAVEAT}`;
   if (!r.products.length) return `${head}\n\n찾은 상품이 없어요. 검색어를 바꿔 보세요.`;
   const rows = r.products.map((p, i) => {
     const tags = [p.priceText ? `가격 ${p.priceText}` : "가격 정보 없음", p.isRocket ? "로켓배송" : null, p.isFreeShipping ? "무료배송" : null].filter(Boolean).join(" · ");

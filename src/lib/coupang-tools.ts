@@ -14,6 +14,7 @@ import {
   clampLimit,
   deeplinkInput,
   normalizeKeyword,
+  PRICE_CAVEAT,
   priceText,
   productUrlOf,
   type CoupangErrorCode,
@@ -137,7 +138,7 @@ export async function searchProductsTool(client: CoupangClient, input: Record<st
     keyword: r.keyword,
     fetchedAt: r.fetchedAt,
     cached: r.cached,
-    notice: `가격·로켓배송 여부는 ${kstLabel(r.fetchedAt)}(한국 시간) 기준이고 바뀔 수 있어요. ${linkHint}`,
+    notice: `가격·로켓배송 여부는 ${kstLabel(r.fetchedAt)}(한국 시간) 기준이고 바뀔 수 있어요. ${PRICE_CAVEAT} ${linkHint}`,
     products: r.products.map((p) => ({
       productId: p.productId,
       name: p.name,

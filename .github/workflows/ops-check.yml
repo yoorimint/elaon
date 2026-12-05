@@ -298,7 +298,7 @@ jobs:
                   continue
               print(f"\n[{kw}] {d.get('notice', '').split('.')[0]} · 캐시 {d.get('cached')}")
               for p in d.get("products") or []:
-                  print(f"  {p.get('rank')}. {p.get('priceText') or '가격 없음'} · {'로켓' if p.get('isRocket') else '일반'} · {p.get('name')}")
+                  print(f"  {p.get('rank')}. {p.get('priceText') or '가격 없음'} · {'로켓' if p.get('isRocket') else '일반'} · {p.get('name')} · 상품 {p.get('productId')} · 이미지 {p.get('image')}")
           PY
 
       # 블로그 페이지의 기존 하위 페이지(사장님이 먼저 써 둔 글)를 "블로그 글" 표 안으로 옮기기 — 커밋 메시지에 '블로그이동'

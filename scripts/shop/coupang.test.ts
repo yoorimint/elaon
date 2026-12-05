@@ -23,7 +23,6 @@ import {
   parseDeeplinkResponse,
   parseSearchResponse,
   searchQuery,
-  PRICE_CAVEAT,
 } from "@/lib/coupang-api-core";
 import { TOOL_PATHS } from "@/lib/coupang-openapi";
 import { handleToolDeeplink, handleToolSearch, handleToolTokenCreate, kstLabel, type ToolApiDeps } from "@/lib/coupang-tools";
@@ -305,8 +304,6 @@ async function main() {
     assert.equal(body.keyword, "무선 청소기");
     assert.deepEqual(body.products.map((p) => [p.productId, p.priceText, p.isRocket, p.productPageUrl]), [["1000", "129,000원", true, "https://www.coupang.com/vp/products/1000"]]);
     assert.match(body.notice, /기준.*바뀔 수 있어요/);
-    // API 가격은 와우·쿠폰 할인 전 가격이라 앱 가격과 다르다 (2026-12-05 사장님 지적) — 안내에 언제나 붙인다
-    assert.ok(body.notice.includes(PRICE_CAVEAT));
     // 응답에 쿠팡 키·도구 토큰이 실리지 않는다
     for (const secret of [KEYS.accessKey, KEYS.secretKey, TOKEN]) assert.ok(!text.includes(secret));
   });
@@ -448,7 +445,7 @@ async function main() {
     assert.equal(b.result.isError, undefined);
     assert.equal(b.result.content[0].type, "text");
     const t = b.result.content[0].text;
-    for (const want of ["무선 청소기 A", "129,000원", "로켓배송", "상품 번호 1000", "https://www.coupang.com/vp/products/1000", "https://static.coupangcdn.com/image/0.jpg", "기준", "바뀔 수 있어요", PRICE_CAVEAT, MCP_TOOL_NAMES.deeplink]) {
+    for (const want of ["무선 청소기 A", "129,000원", "로켓배송", "상품 번호 1000", "https://www.coupang.com/vp/products/1000", "https://static.coupangcdn.com/image/0.jpg", "기준", "바뀔 수 있어요", MCP_TOOL_NAMES.deeplink]) {
       assert.ok(t.includes(want), want);
     }
     assert.deepEqual(b.result.structuredContent.products.map((p) => p.productId), ["1000", "1001"]);

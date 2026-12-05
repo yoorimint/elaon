@@ -277,6 +277,9 @@ jobs:
         run: |
           curl -s -m 20 "$SUPABASE_URL/rest/v1/site_bar_stats?select=*&order=stat_day.desc,bar_id" \
             -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("줄 수:", len(r) if isinstance(r,list) else r); [print(x["stat_day"], x["bar_id"], "노출", x["shows"], "클릭", x["clicks"]) for x in (r if isinstance(r,list) else [])]'
+          # 운영자 점검용 바(zz_check — 실제 바 목록에 없는 id)로 넣은 확인 기록은 읽은 뒤 지운다 (관리자 표에 남지 않게)
+          curl -s -m 20 -o /dev/null -w "점검용 기록 지우기: %{http_code}\n" -X DELETE "$SUPABASE_URL/rest/v1/site_bar_stats?bar_id=eq.zz_check" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY"
 
       # 쿠팡 상품 검색 (사장님이 상품 가격·판매 여부를 물을 때) — 커밋 메시지에 '쿠팡검색:검색어1;검색어2' (최대 3개)
       #  사이트의 챗GPT 도구 API(/api/tools/coupang/search)를 그대로 불러서, 서버의 호출 한도(검색 시간당 10회)·캐시를 같이 쓴다.

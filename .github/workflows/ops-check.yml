@@ -284,7 +284,7 @@ jobs:
           echo "::add-mask::$TOKEN"
           TOKEN="$TOKEN" python3 - <<'PY'
           import json, os, re, urllib.error, urllib.request
-          m = re.search(r"쿠팡검색:([^\n]+)", os.environ["MSG"])
+          m = re.search(r"쿠팡검색:([^\n)]+)", os.environ["MSG"])  # 괄호·줄바꿈 앞까지
           keywords = [k.strip() for k in m.group(1).split(";") if k.strip()][:3]
           for kw in keywords:
               req = urllib.request.Request(os.environ["SITE"] + "/api/tools/coupang/search", method="POST",

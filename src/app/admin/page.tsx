@@ -25,6 +25,9 @@ import {
   type VisitTrendRow,
 } from "@/lib/site-stats";
 import { getPostViewStats, sectionLabel, todayRows, type PostViewRow } from "@/lib/post-view-stats";
+import { ROTATING_BARS } from "@/lib/ads-config";
+import { clickRateText, type BarCount, type BarStatRow } from "@/lib/bar-rotation";
+import { getBarStats } from "@/lib/bar-stats-client";
 
 function Card({
   label,
@@ -64,6 +67,8 @@ export default function AdminDashboardPage() {
   const [referrers, setReferrers] = useState<ReferrerRow[]>([]);
   const [postViews, setPostViews] = useState<PostViewRow[]>([]);
   const [postViewsError, setPostViewsError] = useState<string | null>(null);
+  const [barStats, setBarStats] = useState<BarStatRow[]>([]);
+  const [barStatsError, setBarStatsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -79,6 +84,12 @@ export default function AdminDashboardPage() {
       setPostViewsError(null);
       setPostViews(await getPostViewStats().catch((e) => {
         setPostViewsError(e instanceof Error ? e.message : String(e));
+        return [];
+      }));
+      // 하단 순환 바 클릭률도 따로 (SQL 실행 전이면 안내만)
+      setBarStatsError(null);
+      setBarStats(await getBarStats(ROTATING_BARS).catch((e) => {
+        setBarStatsError(e instanceof Error ? e.message : String(e));
         return [];
       }));
     } catch (e) {
@@ -229,6 +240,8 @@ export default function AdminDashboardPage() {
             )}
           </div>
 
+          <BarStatsTable rows={barStats} error={barStatsError} />
+
           <PostViewsTable rows={todayRows(postViews)} error={postViewsError} />
 
           <div className="grid gap-6 mt-8 sm:grid-cols-2">
@@ -251,6 +264,51 @@ export default function AdminDashboardPage() {
         </>
       )}
     </main>
+  );
+}
+
+// 하단 순환 바 노출·클릭·클릭률 (src/lib/bar-rotation.ts aggregateBarStats — 오늘·7일·30일)
+function BarStatsTable({ rows, error }: { rows: BarStatRow[]; error: string | null }) {
+  const cell = (c: BarCount) => (
+    <>
+      <span className="font-semibold">{clickRateText(c)}</span>
+      <span className="block text-[11px] text-neutral-500">
+        {c.clicks.toLocaleString()} / {c.shows.toLocaleString()}
+      </span>
+    </>
+  );
+  return (
+    <div className="mt-8 rounded-xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
+      <div className="px-4 py-3 bg-neutral-50 dark:bg-neutral-900 text-sm font-semibold">하단 배너 클릭률 (클릭 / 노출)</div>
+      {error ? (
+        <div className="px-4 py-8 text-center text-xs text-red-600">{error}</div>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="text-xs text-neutral-500">
+            <tr className="border-b border-neutral-200 dark:border-neutral-800">
+              <th className="px-3 py-2 text-left font-normal">배너</th>
+              <th className="px-3 py-2 text-right font-normal w-24">오늘</th>
+              <th className="px-3 py-2 text-right font-normal w-24">7일</th>
+              <th className="px-3 py-2 text-right font-normal w-24">30일</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-neutral-100 dark:border-neutral-800 last:border-0">
+                <td className="px-3 py-2">{r.label}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{cell(r.today)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{cell(r.week)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{cell(r.month)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="px-4 py-2 text-[11px] text-neutral-500 border-t border-neutral-100 dark:border-neutral-800">
+        쇼핑 글·관리자 화면을 뺀 모든 화면에서 화면을 열 때마다 다음 배너가 나옵니다. 관리자 본인·이 기기 제외·검색 로봇은 세지 않아요.
+        쿠팡 배너의 실제 수익은 쿠팡 파트너스 화면에서 확인하세요.
+      </p>
+    </div>
   );
 }
 

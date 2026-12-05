@@ -298,7 +298,38 @@ jobs:
                   continue
               print(f"\n[{kw}] {d.get('notice', '').split('.')[0]} · 캐시 {d.get('cached')}")
               for p in d.get("products") or []:
-                  print(f"  {p.get('rank')}. {p.get('priceText') or '가격 없음'} · {'로켓' if p.get('isRocket') else '일반'} · {p.get('name')}")
+                  print(f"  {p.get('rank')}. {p.get('priceText') or '가격 없음'} · {'로켓' if p.get('isRocket') else '일반'} · {p.get('name')} · 상품 {p.get('productId')} · 이미지 {p.get('image')}")
+          PY
+
+      # 쿠팡 파트너스 링크 만들기 (사이트 배너에 걸 링크) — 커밋 메시지에 '쿠팡링크:상품번호1,상품번호2' (최대 5개)
+      #  사이트 도구 API(/api/tools/coupang/deeplink)를 불러 서버 호출 한도(딥링크 시간당 15회)·7일 캐시를 같이 쓴다.
+      #  파트너스 링크는 사이트 화면에 그대로 공개되는 주소라 로그에 찍어도 된다 (토큰은 가림).
+      - name: 쿠팡 파트너스 링크 만들기
+        if: contains(github.event.head_commit.message, '쿠팡링크:')
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          TOKEN=$(curl -s -m 20 "$SUPABASE_URL/rest/v1/shop_secrets?name=eq.CHATGPT_TOOL_TOKEN&select=value" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r[0]["value"] if r else "")')
+          if [ -z "$TOKEN" ]; then echo "도구 토큰 없음"; exit 1; fi
+          echo "::add-mask::$TOKEN"
+          IDS=$(printf '%s' "$MSG" | grep -o '쿠팡링크:[0-9,]*' | head -1 | cut -d: -f2)
+          TOKEN="$TOKEN" IDS="$IDS" python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+          ids = [i for i in os.environ["IDS"].split(",") if i][:5]
+          req = urllib.request.Request(os.environ["SITE"] + "/api/tools/coupang/deeplink", method="POST",
+              headers={"Authorization": "Bearer " + os.environ["TOKEN"], "Content-Type": "application/json"},
+              data=json.dumps({"productIds": ids}).encode())
+          try:
+              with urllib.request.urlopen(req, timeout=30) as res:
+                  d = json.load(res)
+          except urllib.error.HTTPError as e:
+              raise SystemExit(f"실패 {e.code}: {e.read().decode()[:300]}")
+          for r in d.get("links") or d.get("results") or []:
+              print(r.get("input"), r.get("status"), r.get("partnersUrl") or r.get("message"))
+          if not (d.get("links") or d.get("results")): print(json.dumps(d, ensure_ascii=False)[:800])
           PY
 
       # 블로그 페이지의 기존 하위 페이지(사장님이 먼저 써 둔 글)를 "블로그 글" 표 안으로 옮기기 — 커밋 메시지에 '블로그이동'

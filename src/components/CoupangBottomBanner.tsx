@@ -1,9 +1,8 @@
 "use client";
 
-// 화면 하단 고정 쿠팡 배너 + 공정위 고지 문구.
-// - 쇼핑 글 화면은 공용 배너 대신 그 글의 상품 바(ShopProductBottomBar — 같은 BottomBarShell 사용)를 띄운다.
-// - 생활정보·블로그 글 화면은 공용 배너 대신 사주데이 이미지 바(SajudayBar — 글 화면이 직접), 주소모음은 이 컴포넌트가 사주데이 바를 띄운다.
-//   어느 화면에서 공용 배너를 숨기는지는 src/lib/ads-config.ts hidesSiteBottomBar.
+// 쿠팡 하단 바 부품: 고지 문구 틀(BottomBarShell) + 쿠팡 다이나믹 배너(GenericBottomBar).
+// - 사이트 공용 하단 바는 순환 바(SiteBottomBar — 쿠팡 바일 때 BottomBarShell 을 씀).
+// - 쇼핑 글 화면은 그 글의 상품 바(ShopProductBottomBar — BottomBarShell), 쿠팡 링크가 없는 쇼핑 글은 GenericBottomBar.
 // - 쿠팡 다이나믹 배너(g.js)를 먼저 시도하고, 광고 차단·로드 실패·광고 없음·시간 초과면
 //   자체 대체 배너(파트너스 링크)로 바꾼다.
 // - 바의 실제 높이를 --bottom-ad-h 로 내보내고 body 가 그만큼 아래 여백을 가져서
@@ -11,17 +10,13 @@
 // - 요소 숨김 필터에 걸리지 않도록 클래스/ID 에 ad·banner 같은 단어를 쓰지 않는다.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
 import { BottomBarFrame } from "@/components/BottomBarFrame";
-import { SajudayBar } from "@/components/SajudayBar";
 import {
   COUPANG_BOTTOM_BANNER,
   COUPANG_DISCLOSURE,
   COUPANG_FALLBACK,
   COUPANG_LOAD_TIMEOUT_MS,
   COUPANG_SCRIPT_SRC,
-  hidesSiteBottomBar,
-  showsSajudayBar,
 } from "@/lib/ads-config";
 
 // 예전 import 경로 호환 (InfoShopGuideBar 등)
@@ -61,15 +56,6 @@ function loadCoupangScript(): Promise<PartnersCoupangGlobal> {
     });
   }
   return scriptPromise;
-}
-
-// 사이트 공용 (layout.tsx). 관리자 화면·쇼핑 글·생활정보 글 화면에서는 안 띄운다.
-// 주소모음(/picks…)은 쿠팡 대신 사주데이 이미지 바 (2026-11-19 사장님 결정 — showsSajudayBar)
-export function CoupangBottomBanner() {
-  const pathname = usePathname() ?? "";
-  if (hidesSiteBottomBar(pathname)) return null;
-  if (showsSajudayBar(pathname)) return <SajudayBar medium="picks_bottom" />;
-  return <GenericBottomBar />;
 }
 
 type Mode = "coupang" | "fallback";

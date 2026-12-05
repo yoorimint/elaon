@@ -117,8 +117,7 @@ import {
   fetchShopGuideForInfo,
 } from "@/lib/shop-posts-public";
 import { InfoShopGuideBar } from "@/components/InfoShopGuideBar";
-import { SajudayBar } from "@/components/SajudayBar";
-import { COUPANG_DISCLOSURE, INFO_GUIDE_BAR_ENABLED, INFO_GUIDE_BAR_LABEL, SAJUDAY_BAR, hidesSiteBottomBar, showsSajudayBar } from "@/lib/ads-config";
+import { COUPANG_DISCLOSURE, INFO_GUIDE_BAR_ENABLED, INFO_GUIDE_BAR_LABEL, hidesSiteBottomBar } from "@/lib/ads-config";
 
 let passed = 0;
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -2317,11 +2316,11 @@ async function main() {
     // 생활정보·블로그 글 화면 공용 (2026-11-30 블로그 추가 때 src/components/SectionPostPage.tsx 로 모음) — 바를 고르는 건 생활정보 글만
     const page = src("components", "SectionPostPage.tsx");
     assert.match(src("app", "info", "[slug]", "page.tsx"), /<SectionPostPage slug=\{params\.slug\} section="info" \/>/);
-    assert.match(page, /info: \{ bottomBar: "info_bottom", shopGuide: INFO_GUIDE_BAR_ENABLED \}/);
+    assert.match(page, /info: \{ shopGuide: INFO_GUIDE_BAR_ENABLED \}/);
     assert.match(page, /look\.shopGuide \? await findShopGuideForInfo\(postCategory\(post\), post\.slug\) : null/);
-    // 2026-11-17 사장님 결정: 일단 끔 → 생활정보 글은 하단 바가 하나도 없다 (관련 글 바 꺼짐 + 공용 쿠팡 배너 숨김)
+    // 2026-11-17 사장님 결정: 관련 글 바는 일단 끔 → 2026-12-05 부터 생활정보 글도 사이트 공용 순환 바 (scripts/shop/site-bar.test.ts)
     assert.equal(INFO_GUIDE_BAR_ENABLED, false);
-    assert.ok(hidesSiteBottomBar("/info/some-post"));
+    assert.ok(!hidesSiteBottomBar("/info/some-post"));
     // 2026-11-17 사장님 요청: 섹션 대기 글 "1편만 지금 올리기" — 본문 {mode:"one", section} 일 때만, 그 섹션만, 새 글 1편 제한
     assert.equal(parsePublishOne({ mode: "one", section: "info" }), "info");
     assert.equal(parsePublishOne({ mode: "one", section: "shop" }), "shop");
@@ -2336,19 +2335,8 @@ async function main() {
     const route = src("app", "api", "shop", "notion-sync", "route.ts");
     assert.match(route, /for \(const section of publishOne \? \[publishOne\] : POST_SECTIONS\)/);
     assert.match(route, /routeSyncOptions\(kind, parentPageId\(section\), startMs, mode, section, publishOne !== null\)/);
-    // 2026-11-17 사장님 결정: 생활정보 글 하단은 사주데이 이미지 바 (첫 화면, eloan 유입 표시, nofollow, 크기 고정, 쿠팡 고지 없음)
-    assert.match(page, /\{!guide && <SajudayBar medium=\{look\.bottomBar\} \/>\}/);
-    const saju = renderToStaticMarkup(React.createElement(SajudayBar, { medium: "info_bottom" }));
-    assert.ok(SAJUDAY_BAR.enabled && saju.includes('href="https://sajuday.kr/?utm_source=eloan&amp;utm_medium=info_bottom"'), saju);
-    // 2026-11-19 사장님 결정: 주소모음 전체 하단도 쿠팡 대신 사주데이 바 (자리 표시 picks_bottom). 홈·쇼핑 목록은 쿠팡 그대로
-    for (const p of ["/picks", "/picks/ai", "/picks/study/megastudy", "/picks/vs/cursor-vs-copilot"]) assert.ok(showsSajudayBar(p), p);
-    for (const p of ["/", "/shop", "/info", "/picksx", "/shop/20261114-b23402"]) assert.ok(!showsSajudayBar(p), p);
-    assert.ok(renderToStaticMarkup(React.createElement(SajudayBar, { medium: "picks_bottom" })).includes("utm_medium=picks_bottom"));
-    assert.match(src("components", "CoupangBottomBanner.tsx"), /if \(showsSajudayBar\(pathname\)\) return <SajudayBar medium="picks_bottom" \/>;/);
-    assert.match(saju, /rel="nofollow noopener"/);
-    assert.match(saju, /<img src="\/img\/sajuday-640\.webp"[^>]*width="320" height="107"/);
-    assert.ok(!saju.includes(COUPANG_DISCLOSURE));
-    assert.ok(existsSync(join(process.cwd(), "public", "img", "sajuday-640.webp")), "사주데이 이미지 파일");
+    // 2026-12-05 사장님 결정: 글 화면은 하단 바를 따로 띄우지 않는다 — 사이트 공용 순환 바(사주데이·갤럭시·아이폰, SiteBottomBar)가 뜬다
+    assert.ok(!page.includes("SajudayBar"), "글 화면이 사주데이 바를 따로 띄우지 않음");
     assert.match(page, /<InfoShopGuideBar guide=\{guide\} \/>/);
     assert.match(src("lib", "shop-revalidate.ts"), /shop: \["\/info\/\[slug\]"[,\]]/);
   });

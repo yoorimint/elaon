@@ -64,15 +64,24 @@ async function main() {
       first.set(k, (first.get(k) ?? 0) + 1);
     }
     assert.deepEqual(Object.fromEntries([...first].sort()), { "0,0": 240, "1,0": 240, "2,0": 80, "2,1": 80, "2,2": 80 });
+    // 지금 자리 구성(사주데이·휴대폰·겨울용품 3개·책)에서도 무작위 시작이 고르게
+    const live = BAR_SLOTS.map((s) => s.bars.length);
+    const liveFirst = new Map<string, number>();
+    for (let t = 0; t < 720; t++) {
+      const k = barAtTurn(t, live)!.join();
+      liveFirst.set(k, (liveFirst.get(k) ?? 0) + 1);
+    }
+    for (const [slot, size] of live.entries()) for (let i = 0; i < size; i++) assert.equal(liveFirst.get(`${slot},${i}`), 720 / live.length / size, `${slot},${i}`);
   });
 
-  await test("배너 목록: 사주데이 · 휴대폰(S26) · 겨울용품(전기요·핫팩·발난로), id·링크·이미지(640×200)·고지 대상이 맞다", async () => {
+  await test("배너 목록: 사주데이 · 휴대폰(S26) · 겨울용품(전기요·핫팩·발난로) · 책, id·링크·이미지(640×200)·고지 대상이 맞다", async () => {
     assert.deepEqual(
       BAR_SLOTS.map((s) => [s.id, s.bars.map((b) => b.id)]),
       [
         ["slot_saju", ["saju_990"]],
         ["slot_phone", ["s26_violet"]],
         ["slot_winter", ["winter_blanket", "winter_hotpack", "winter_footwarmer"]],
+        ["slot_book", ["book_pipeline"]],
       ],
     );
     const ids = [...BAR_SLOTS.map((s) => s.id), ...ROTATING_BARS.map((b) => b.id)];
@@ -100,6 +109,9 @@ async function main() {
       assert.match(b.href, /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9]+$/, `${b.id} 파트너스 링크`);
     }
     assert.equal(new Set(ROTATING_BARS.map((b) => b.href)).size, ROTATING_BARS.length, "배너마다 다른 링크");
+    // 책은 일반배송 (2026-12-07 쿠팡 API) — 로켓배송이라고 쓰면 거짓
+    const book = ROTATING_BARS.find((b) => b.id === "book_pipeline")!;
+    assert.ok(!book.alt.includes("로켓"), "책 배너에 로켓배송 문구 없음");
   });
 
   await test("화면: 레이아웃이 순환 바를 띄우고, 쿠팡 바는 고지 문구 틀·sponsored, 사주데이는 고지 없음", () => {

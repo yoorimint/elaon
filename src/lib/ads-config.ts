@@ -70,7 +70,7 @@ export const INFO_GUIDE_BAR_LABEL = "📖 관련 구매 가이드";
 // 다시 켜려면 true 로 (그러면 생활정보 글은 순환 바 대신 가이드 바 — 같은 카테고리 쇼핑 글이 없으면 바 없음).
 export const INFO_GUIDE_BAR_ENABLED = false;
 
-// 하단 순환 바 (2026-12-05 사장님 결정, 2026-12-07 자리·상품 개편 — src/components/SiteBottomBar.tsx).
+// 하단 순환 바 (2026-12-05 사장님 결정, 2026-12-07 자리·상품 개편·책 자리 추가 — src/components/SiteBottomBar.tsx).
 //  - 쇼핑 글 화면·관리자 화면을 뺀 모든 화면에 아래 "자리(BAR_SLOTS)"를 차례대로 돌려 띄운다 (hidesSiteBottomBar).
 //  - 자리 안에 배너가 여러 개면(겨울용품) 그 자리 차례가 올 때마다 다음 배너 — 같은 그림만 보다 질리지 않게.
 //    관리자 표는 자리 합계 + 배너별로 보여 준다 (방문자가 적어 자리 단위로 묶어야 비교가 빨리 나온다).
@@ -137,6 +137,15 @@ export const BAR_SLOTS: readonly BarSlot[] = [
       coupangBar("winter_hotpack", "포켓 핫팩", "https://link.coupang.com/a/jg41bT209Q", "/img/bar-winter-hotpack.webp", "포켓 핫팩 — 출근길 주머니에 하나씩. 로켓배송 가격 보기"),
       // 쿠팡 상품 9748502002 (메리드웰 온열 발난로 — 로켓배송)
       coupangBar("winter_footwarmer", "온열 발난로", "https://link.coupang.com/a/jg41b2EXSe", "/img/bar-winter-footwarmer.webp", "온열 발난로 — 책상 밑이 추울 때. 로켓배송 가격 보기"),
+    ],
+  },
+  {
+    id: "slot_book",
+    label: "책",
+    bars: [
+      // 쿠팡 상품 9858390052 (잘 때도 돈 버는 파이프라인 만들기, 11,100원 — 일반배송이라 "로켓배송"은 쓰지 않는다).
+      // 링크는 사장님이 준 파트너스 링크. 윗줄 문구는 표지에 적힌 책 부제 그대로 (우리가 지어낸 수익 약속이 아님).
+      coupangBar("book_pipeline", "잘 때도 돈 버는 파이프라인 만들기", "https://link.coupang.com/a/jg5dcIF3G8", "/img/bar-book-pipeline.webp", "책 잘 때도 돈 버는 파이프라인 만들기 — 아무도 알려주지 않던 자동 수익의 구조. 책 소개 보기"),
     ],
   },
 ];

@@ -268,6 +268,53 @@ jobs:
             -H "content-type: application/json" -H "x-notion-cron-secret: $SECRET" -d "{\"mode\":\"one\",\"section\":\"$SECTION\"}"
           python3 -c 'import json,sys; d=json.load(open("/tmp/one.json")); s=(d if sys.argv[1]=="shop" else d.get(sys.argv[1])) or {}; print({k:v for k,v in s.items() if k!="items"}); [print("-", i.get("action"), i.get("title"), i.get("slug")) for i in (s.get("items") or [])]' "$SECTION"
 
+      # 하단 순환 바 노출·클릭 집계 보기 (supabase/site-bar-stats.sql) — 커밋 메시지에 '배너집계'. 숫자만 찍는다
+      - name: 하단 배너 집계
+        if: contains(github.event.head_commit.message, '배너집계')
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          curl -s -m 20 "$SUPABASE_URL/rest/v1/site_bar_stats?select=*&order=stat_day.desc,bar_id" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("줄 수:", len(r) if isinstance(r,list) else r); [print(x["stat_day"], x["bar_id"], "노출", x["shows"], "클릭", x["clicks"]) for x in (r if isinstance(r,list) else [])]'
+          # 운영자 점검용 바(zz_check — 실제 바 목록에 없는 id)로 넣은 확인 기록은 읽은 뒤 지운다 (관리자 표에 남지 않게)
+          curl -s -m 20 -o /dev/null -w "점검용 기록 지우기: %{http_code}\n" -X DELETE "$SUPABASE_URL/rest/v1/site_bar_stats?bar_id=eq.zz_check" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY"
+
+      # 쿠팡 골드박스(오늘의 특가) API 응답 모양 확인 — 커밋 메시지에 '쿠팡골드박스'. 조회만 (1회 호출)
+      #  할인율·정가 같은 칸이 오는지 보려고 첫 상품의 칸 이름과 상위 상품의 이름·가격·할인 관련 칸만 찍는다 (키는 가림)
+      - name: 쿠팡 골드박스 확인
+        if: contains(github.event.head_commit.message, '쿠팡골드박스')
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 - <<'PY2'
+          import datetime, hashlib, hmac, json, os, urllib.error, urllib.request
+          base = os.environ["SUPABASE_URL"].rstrip("/") + "/rest/v1/shop_secrets?select=name,value&name=in.(COUPANG_ACCESS_KEY,COUPANG_SECRET_KEY)"
+          req = urllib.request.Request(base, headers={"apikey": os.environ["SERVICE_KEY"], "Authorization": "Bearer " + os.environ["SERVICE_KEY"]})
+          keys = {r["name"]: str(r["value"]).strip() for r in json.load(urllib.request.urlopen(req, timeout=20))}
+          ak, sk = keys.get("COUPANG_ACCESS_KEY", ""), keys.get("COUPANG_SECRET_KEY", "")
+          if not ak or not sk: raise SystemExit("쿠팡 키 없음")
+          print("::add-mask::" + ak); print("::add-mask::" + sk)
+          path = "/v2/providers/affiliate_open_api/apis/openapi/v1/products/goldbox"
+          d = datetime.datetime.now(datetime.timezone.utc).strftime("%y%m%dT%H%M%SZ")
+          sig = hmac.new(sk.encode(), (d + "GET" + path).encode(), hashlib.sha256).hexdigest()
+          auth = f"CEA algorithm=HmacSHA256, access-key={ak}, signed-date={d}, signature={sig}"
+          r = urllib.request.Request("https://api-gateway.coupang.com" + path, headers={"Authorization": auth, "Content-Type": "application/json;charset=UTF-8"})
+          try:
+              body = json.load(urllib.request.urlopen(r, timeout=20))
+          except urllib.error.HTTPError as e:
+              raise SystemExit(f"실패 {e.code}: {e.read().decode()[:300]}")
+          data = body.get("data")
+          rows = data if isinstance(data, list) else (data or {}).get("productData", []) if isinstance(data, dict) else []
+          print("rCode:", body.get("rCode"), "· 상품 수:", len(rows))
+          if rows: print("첫 상품의 칸 이름:", sorted(rows[0].keys()))
+          for x in rows[:40]:
+              extra = {k: v for k, v in x.items() if any(t in k.lower() for t in ("discount", "rate", "original", "base", "sale", "coupon"))}
+              print(f"- {x.get('productPrice')}원 · {x.get('productName')} · {extra}")
+          PY2
+
       # 쿠팡 상품 검색 (사장님이 상품 가격·판매 여부를 물을 때) — 커밋 메시지에 '쿠팡검색:검색어1;검색어2' (최대 3개)
       #  사이트의 챗GPT 도구 API(/api/tools/coupang/search)를 그대로 불러서, 서버의 호출 한도(검색 시간당 10회)·캐시를 같이 쓴다.
       #  로그가 공개라 파트너스 링크·토큰은 찍지 않고 상품 이름·가격·로켓배송·순위만.

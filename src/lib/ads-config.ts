@@ -70,14 +70,18 @@ export const INFO_GUIDE_BAR_LABEL = "📖 관련 구매 가이드";
 // 다시 켜려면 true 로 (그러면 생활정보 글은 순환 바 대신 가이드 바 — 같은 카테고리 쇼핑 글이 없으면 바 없음).
 export const INFO_GUIDE_BAR_ENABLED = false;
 
-// 하단 순환 바 (2026-12-05 사장님 결정 — src/components/SiteBottomBar.tsx).
-//  - 쇼핑 글 화면·관리자 화면을 뺀 모든 화면에 아래 바들을 차례대로 돌려 띄운다 (hidesSiteBottomBar).
-//  - 같은 브라우저가 화면을 열 때마다 다음 바. 처음 온 방문자는 무작위로 시작 (첫 화면만 보고 나가는 사람이 많아 첫 바에 몰리지 않게 — src/lib/bar-rotation.ts).
+// 하단 순환 바 (2026-12-05 사장님 결정, 2026-12-07 자리·상품 개편 — src/components/SiteBottomBar.tsx).
+//  - 쇼핑 글 화면·관리자 화면을 뺀 모든 화면에 아래 "자리(BAR_SLOTS)"를 차례대로 돌려 띄운다 (hidesSiteBottomBar).
+//  - 자리 안에 배너가 여러 개면(겨울용품) 그 자리 차례가 올 때마다 다음 배너 — 같은 그림만 보다 질리지 않게.
+//    관리자 표는 자리 합계 + 배너별로 보여 준다 (방문자가 적어 자리 단위로 묶어야 비교가 빨리 나온다).
+//  - 같은 브라우저가 화면을 열 때마다 다음 차례. 처음 온 방문자는 무작위로 시작 (src/lib/bar-rotation.ts).
 //  - 노출·클릭은 날짜별 숫자만 site_bar_stats 에 (supabase/site-bar-stats.sql), 관리자 대시보드에 클릭률.
 //  - 이미지: public/img (가로 640 → 화면 가로 320). 파일·클래스 이름에 ad·banner 를 쓰지 않는다 (광고 차단 필터).
-//  - id 는 집계 기준 — 바꾸면 그 바의 기록이 새로 시작된다. 바를 빼거나 더하려면 이 목록만 고친다.
+//    원본 HTML 은 작업용이라 저장소에 없음 — 새로 만들 땐 같은 크기(640×200)·글자 3덩어리(작은 줄·큰 이름·버튼)로.
+//  - id 는 집계 기준 — 그림·문구를 바꾸면 id 도 새로 (예전 기록과 섞이지 않게, 예전 것은 "지금은 안 씀"으로 남는다).
 //  - coupang: true 면 아래에 쿠팡 파트너스 고지 문구, 링크에 rel="sponsored".
-//  - 쿠팡 링크는 쿠팡 파트너스 딥링크 (운영 점검 '쿠팡링크:상품번호' 로 만듦). 문구("오늘 주문, 내일 도착")는 품절·배송 지연이면 내려야 한다.
+//  - 쿠팡 링크는 파트너스 딥링크 (운영 점검 '쿠팡링크:상품번호' 로 만듦). 그림 속 "로켓배송" 문구는 품절·로켓 해제면 내려야 한다.
+//  - 문구는 사실로 확인된 것만 (로켓배송·990원은 2026-12-07 쿠팡 API·사주데이 홈페이지로 확인). "오늘 주문 내일 도착" 같은 단정은 쓰지 않는다.
 export type RotatingBar = {
   id: string;
   label: string; // 관리자 화면에 보일 이름
@@ -89,39 +93,56 @@ export type RotatingBar = {
   coupang: boolean;
 };
 
-export const ROTATING_BARS: readonly RotatingBar[] = [
+export type BarSlot = {
+  id: string; // 관리자 표의 자리 합계 줄 이름 (배너 id 와 겹치면 안 됨)
+  label: string;
+  bars: readonly RotatingBar[];
+};
+
+const coupangBar = (id: string, label: string, href: string, src: string, alt: string): RotatingBar => ({ id, label, href, src, width: 320, height: 100, alt, coupang: true });
+
+export const BAR_SLOTS: readonly BarSlot[] = [
   {
-    id: "sajuday",
+    id: "slot_saju",
     label: "사주데이",
-    // utm_* : 사주데이 쪽 방문 통계에서 eloan 하단 바로 넘어온 것 구분
-    href: "https://sajuday.kr/?utm_source=eloan&utm_medium=site_bottom",
-    src: "/img/sajuday-640.webp", // 사장님이 준 2172×724 원본을 640px WebP 로
-    width: 320,
-    height: 107,
-    alt: "사주데이 — 내 사주가 알려주는 지금, 가장 좋은 선택은? 사주풀이 바로가기",
-    coupang: false,
+    bars: [
+      {
+        id: "saju_990",
+        label: "사주데이 (990원 사주풀이)",
+        // utm_* : 사주데이 쪽 방문 통계에서 eloan 하단 바로 넘어온 것 구분
+        href: "https://sajuday.kr/?utm_source=eloan&utm_medium=site_bottom",
+        src: "/img/bar-saju-990.webp",
+        width: 320,
+        height: 100,
+        alt: "사주데이 — 요즘 다들 보는 990원 사주풀이. 내 사주 보기",
+        coupang: false,
+      },
+    ],
   },
   {
-    id: "galaxy_s26",
-    label: "갤럭시 S26",
-    href: "https://link.coupang.com/a/jeM9pUZRFQ", // 쿠팡 상품 9309948201 (갤럭시 S26 자급제)
-    src: "/img/bar-galaxy-s26.webp",
-    width: 320,
-    height: 100,
-    alt: "갤럭시 S26 — 어? 이 가격에 내일 도착? 오늘 주문, 내일 도착. 와우 할인가 보기",
-    coupang: true,
+    id: "slot_phone",
+    label: "휴대폰",
+    bars: [
+      // 쿠팡 상품 9309948201 (갤럭시 S26 자급제 — 2026-12-07 로켓배송)
+      coupangBar("s26_violet", "갤럭시 S26", "https://link.coupang.com/a/jeM9pUZRFQ", "/img/bar-s26-violet.webp", "갤럭시 S26 — 로켓배송, 내일 도착 가능. 오늘 가격 보기"),
+    ],
   },
   {
-    id: "iphone_duo",
-    label: "아이폰 듀오",
-    href: "https://link.coupang.com/a/jeM9p0Jir6", // 쿠팡 상품 9729252969 (아이폰 Duo 자급제)
-    src: "/img/bar-iphone-duo.webp",
-    width: 320,
-    height: 100,
-    alt: "아이폰 듀오 — 어? 내일 바로 받는다고? 오늘 주문, 내일 도착. 로켓배송 재고 확인",
-    coupang: true,
+    id: "slot_winter",
+    label: "겨울용품",
+    bars: [
+      // 쿠팡 상품 210573889 (한일 탄소열선 전기요 — 로켓배송)
+      coupangBar("winter_blanket", "한일 전기요", "https://link.coupang.com/a/jg41bQXXmC", "/img/bar-winter-blanket.webp", "한일 전기요 — 이불 속부터 따뜻하게. 로켓배송 가격 보기"),
+      // 쿠팡 상품 9032104227 (해피데이 포켓형 핫팩 — 로켓배송)
+      coupangBar("winter_hotpack", "포켓 핫팩", "https://link.coupang.com/a/jg41bT209Q", "/img/bar-winter-hotpack.webp", "포켓 핫팩 — 출근길 주머니에 하나씩. 로켓배송 가격 보기"),
+      // 쿠팡 상품 9748502002 (메리드웰 온열 발난로 — 로켓배송)
+      coupangBar("winter_footwarmer", "온열 발난로", "https://link.coupang.com/a/jg41b2EXSe", "/img/bar-winter-footwarmer.webp", "온열 발난로 — 책상 밑이 추울 때. 로켓배송 가격 보기"),
+    ],
   },
 ];
+
+// 모든 배너 (자리 순서대로 펼친 것)
+export const ROTATING_BARS: readonly RotatingBar[] = BAR_SLOTS.flatMap((s) => s.bars);
 
 // 주소모음 우측 하단 "내 재물운은?" 알약(사주데이 링크) 노출 여부.
 // 코드는 남겨두고 숨김. 다시 보이게 하려면 true 로.

@@ -1,5 +1,6 @@
-// 하단 순환 바(사주데이·갤럭시 S26·아이폰 듀오) 회귀 테스트 — 2026-12-05 사장님 결정
-//  - 쇼핑 글·관리자 화면을 뺀 모든 화면에 차례대로 돌려 띄우고, 노출·클릭을 세서 관리자 화면에 클릭률
+// 하단 순환 바 회귀 테스트 — 2026-12-05 사장님 결정, 2026-12-07 자리(사주데이·휴대폰·겨울용품) 개편
+//  - 쇼핑 글·관리자 화면을 뺀 모든 화면에 자리를 차례대로 돌려 띄우고(겨울용품 자리는 안에서 상품도 순환),
+//    노출·클릭을 세서 관리자 화면에 자리 합계·배너별 클릭률
 //  실행: npm run test:shop (이 파일만: npx tsx --tsconfig tsconfig.json scripts/shop/site-bar.test.ts)
 
 import assert from "node:assert/strict";
@@ -9,8 +10,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { BottomBarShell } from "@/components/CoupangBottomBanner";
-import { COUPANG_DISCLOSURE, ROTATING_BARS } from "@/lib/ads-config";
-import { BAR_ID_PATTERN, aggregateBarStats, clickRateText, nextBarIndex, shouldSendBarEvent } from "@/lib/bar-rotation";
+import { BAR_SLOTS, COUPANG_DISCLOSURE, ROTATING_BARS } from "@/lib/ads-config";
+import { BAR_ID_PATTERN, BAR_TURN_LIMIT, aggregateBarStats, barAtTurn, clickRateText, nextBarTurn, shouldSendBarEvent } from "@/lib/bar-rotation";
 import { BOT_UA_PATTERN } from "@/lib/shop-views";
 
 let passed = 0;
@@ -25,33 +26,59 @@ const read = (...p: string[]) => readFileSync(join(root, ...p), "utf8");
 const CHROME_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 
 async function main() {
-  await test("순서: 화면을 열 때마다 다음 바 (끝나면 처음으로), 처음 온 방문자·깨진 기록은 무작위 시작", () => {
-    assert.equal(nextBarIndex("0", 3), 1);
-    assert.equal(nextBarIndex("1", 3), 2);
-    assert.equal(nextBarIndex("2", 3), 0);
-    assert.equal(nextBarIndex("7", 3), 2); // 바 수가 줄어든 뒤의 예전 기록도 범위 안으로
-    // 기록 없음·깨짐 → 무작위 (첫 화면만 보고 나가는 방문자가 많아 첫 바에 몰리지 않게)
-    for (const raw of [null, undefined, "", "x", "-1", "1.5", "99999"]) {
-      assert.equal(nextBarIndex(raw, 3, () => 0), 0, String(raw));
-      assert.equal(nextBarIndex(raw, 3, () => 0.5), 1, String(raw));
-      assert.equal(nextBarIndex(raw, 3, () => 0.9999), 2, String(raw));
+  await test("순서: 화면을 열 때마다 다음 차례, 처음 온 방문자·깨진 기록은 무작위 시작", () => {
+    assert.equal(nextBarTurn("0"), 1);
+    assert.equal(nextBarTurn("41"), 42);
+    assert.equal(nextBarTurn(String(BAR_TURN_LIMIT - 1)), 0); // 상한에서 0 으로
+    // 기록 없음·깨짐 → 무작위 (첫 화면만 보고 나가는 방문자가 많아 첫 배너에 몰리지 않게)
+    for (const raw of [null, undefined, "", "x", "-1", "1.5", "123456789"]) {
+      assert.equal(nextBarTurn(raw, () => 0), 0, String(raw));
+      assert.equal(nextBarTurn(raw, () => 0.5), 360, String(raw));
+      assert.equal(nextBarTurn(raw, () => 1), 719, String(raw)); // random 이 1 을 줘도 범위 안
     }
-    assert.equal(nextBarIndex(null, 3, () => 1), 2); // random 이 1 을 줘도 범위 안
-    assert.equal(nextBarIndex("0", 0), -1);
-    // 세 바가 같은 횟수로 돈다
-    const seen = [0, 0, 0];
-    let raw: string | null = null;
-    for (let i = 0; i < 30; i++) {
-      const n = nextBarIndex(raw, 3, () => 0.4);
-      seen[n]++;
-      raw = String(n);
-    }
-    assert.deepEqual(seen, [10, 10, 10]);
   });
 
-  await test("바 목록: 사주데이 → 갤럭시 S26 → 아이폰 듀오, id·링크·이미지(640px)·고지 대상이 맞다", async () => {
-    assert.deepEqual(ROTATING_BARS.map((b) => b.id), ["sajuday", "galaxy_s26", "iphone_duo"]);
-    assert.equal(new Set(ROTATING_BARS.map((b) => b.id)).size, ROTATING_BARS.length, "id 중복 없음");
+  await test("자리 순환: 자리끼리 같은 횟수, 여러 배너 자리는 그 안에서도 같은 횟수, 무작위 시작도 고르게", () => {
+    const sizes = [1, 1, 3]; // 사주데이 · 휴대폰 · 겨울용품 3개
+    assert.deepEqual(barAtTurn(0, sizes), [0, 0]);
+    assert.deepEqual(barAtTurn(1, sizes), [1, 0]);
+    assert.deepEqual(barAtTurn(2, sizes), [2, 0]);
+    assert.deepEqual(barAtTurn(5, sizes), [2, 1]);
+    assert.deepEqual(barAtTurn(8, sizes), [2, 2]);
+    assert.deepEqual(barAtTurn(11, sizes), [2, 0]);
+    assert.equal(barAtTurn(0, []), null);
+    // 한 브라우저가 연속으로 90번 보면: 자리마다 30번, 겨울용품 3개는 10번씩
+    const count = new Map<string, number>();
+    let raw: string | null = "0";
+    for (let i = 0; i < 90; i++) {
+      const t = nextBarTurn(raw);
+      raw = String(t);
+      const at = barAtTurn(t, sizes)!;
+      count.set(at.join(), (count.get(at.join()) ?? 0) + 1);
+    }
+    assert.deepEqual(Object.fromEntries([...count].sort()), { "0,0": 30, "1,0": 30, "2,0": 10, "2,1": 10, "2,2": 10 });
+    // 무작위 시작 범위(0~719) 전체에서도 자리·배너가 고르게 나뉜다
+    const first = new Map<string, number>();
+    for (let t = 0; t < 720; t++) {
+      const k = barAtTurn(t, sizes)!.join();
+      first.set(k, (first.get(k) ?? 0) + 1);
+    }
+    assert.deepEqual(Object.fromEntries([...first].sort()), { "0,0": 240, "1,0": 240, "2,0": 80, "2,1": 80, "2,2": 80 });
+  });
+
+  await test("배너 목록: 사주데이 · 휴대폰(S26) · 겨울용품(전기요·핫팩·발난로), id·링크·이미지(640×200)·고지 대상이 맞다", async () => {
+    assert.deepEqual(
+      BAR_SLOTS.map((s) => [s.id, s.bars.map((b) => b.id)]),
+      [
+        ["slot_saju", ["saju_990"]],
+        ["slot_phone", ["s26_violet"]],
+        ["slot_winter", ["winter_blanket", "winter_hotpack", "winter_footwarmer"]],
+      ],
+    );
+    const ids = [...BAR_SLOTS.map((s) => s.id), ...ROTATING_BARS.map((b) => b.id)];
+    assert.equal(new Set(ids).size, ids.length, "자리·배너 id 중복 없음 (관리자 표 줄 이름이 겹치면 안 됨)");
+    // 예전 배너 id 는 다시 쓰지 않는다 (그림·문구가 다른 기록이 섞이지 않게)
+    for (const old of ["sajuday", "galaxy_s26", "iphone_duo"]) assert.ok(!ids.includes(old), old);
     for (const b of ROTATING_BARS) {
       assert.match(b.id, BAR_ID_PATTERN, b.id);
       assert.ok(b.label && b.alt, b.id);
@@ -62,14 +89,17 @@ async function main() {
       const meta = await sharp(file).metadata();
       assert.equal(meta.width, b.width * 2, `${b.src} 가로 (화면의 2배)`);
       assert.ok(Math.abs((meta.height ?? 0) - b.height * 2) <= 1, `${b.src} 세로`);
+      // 확인 안 된 단정 문구는 쓰지 않는다 (조사 보고서: 표시광고법 — 지역·주문 시각에 따라 사실이 아닐 수 있음)
+      assert.ok(!/오늘 주문|와우 할인가|재고/.test(b.alt), `${b.id} 단정 문구`);
     }
-    const [saju, s26, duo] = ROTATING_BARS;
+    const saju = BAR_SLOTS[0].bars[0];
     assert.equal(saju.coupang, false);
     assert.match(saju.href, /^https:\/\/sajuday\.kr\/\?utm_source=eloan&utm_medium=site_bottom$/);
-    for (const b of [s26, duo]) {
+    for (const b of ROTATING_BARS.filter((x) => x !== saju)) {
       assert.equal(b.coupang, true, b.id);
       assert.match(b.href, /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9]+$/, `${b.id} 파트너스 링크`);
     }
+    assert.equal(new Set(ROTATING_BARS.map((b) => b.href)).size, ROTATING_BARS.length, "배너마다 다른 링크");
   });
 
   await test("화면: 레이아웃이 순환 바를 띄우고, 쿠팡 바는 고지 문구 틀·sponsored, 사주데이는 고지 없음", () => {
@@ -78,6 +108,7 @@ async function main() {
     const bar = read("src", "components", "SiteBottomBar.tsx");
     assert.match(bar, /if \(bar\.coupang\) return <BottomBarShell>\{link\}<\/BottomBarShell>;/);
     assert.match(bar, /rel=\{bar\.coupang \? "sponsored nofollow noopener" : "nofollow noopener"\}/);
+    assert.match(bar, /const next = takeNextBar\(BAR_SLOTS\);/);
     assert.match(bar, /sendBarEvent\(next\.id, "show"\)/);
     assert.match(bar, /onClick=\{\(\) => sendBarEvent\(bar\.id, "click"\)\}/);
     assert.ok(!/className="[^"]*\b(ad|banner)/i.test(bar), "클래스 이름에 ad·banner 없음");
@@ -108,36 +139,49 @@ async function main() {
     assert.match(client, /from\("site_bar_stats"\)\.select\("bar_id, stat_day, shows, clicks"\)/);
   });
 
-  await test("관리자 클릭률: 바별 오늘·7일·30일 합계, 목록 순서 유지, 빠진 바는 기록 있을 때만, 노출 0 이면 -", () => {
-    const bars = [
-      { id: "sajuday", label: "사주데이" },
-      { id: "galaxy_s26", label: "갤럭시 S26" },
+  await test("관리자 클릭률: 한 배너 자리는 한 줄, 여러 배너 자리는 합계 + 배너별, 빠진 배너는 기록 있을 때만, 노출 0 이면 -", () => {
+    const slots = [
+      { id: "slot_saju", label: "사주데이", bars: [{ id: "saju_990", label: "사주데이 (990원)" }] },
+      { id: "slot_winter", label: "겨울용품", bars: [{ id: "winter_blanket", label: "전기요" }, { id: "winter_hotpack", label: "핫팩" }] },
     ];
     const rows = aggregateBarStats(
       [
-        { bar_id: "galaxy_s26", stat_day: "2026-12-05", shows: 200, clicks: 7 },
-        { bar_id: "galaxy_s26", stat_day: "2026-12-01", shows: "100", clicks: "3" },
-        { bar_id: "galaxy_s26", stat_day: "2026-11-10", shows: 50, clicks: 1 }, // 30일 안 (11-06 부터)
-        { bar_id: "galaxy_s26", stat_day: "2026-11-05", shows: 999, clicks: 99 }, // 30일 밖
-        { bar_id: "old_bar", stat_day: "2026-12-04", shows: 10, clicks: 1 },
+        { bar_id: "winter_blanket", stat_day: "2026-12-05", shows: 200, clicks: 7 },
+        { bar_id: "winter_blanket", stat_day: "2026-12-01", shows: "100", clicks: "3" },
+        { bar_id: "winter_hotpack", stat_day: "2026-11-10", shows: 50, clicks: 1 }, // 30일 안 (11-06 부터)
+        { bar_id: "winter_hotpack", stat_day: "2026-11-05", shows: 999, clicks: 99 }, // 30일 밖
+        { bar_id: "galaxy_s26", stat_day: "2026-12-04", shows: 10, clicks: 1 }, // 예전 배너
       ],
-      bars,
+      slots,
       "2026-12-05",
     );
-    assert.deepEqual(rows.map((r) => r.id), ["sajuday", "galaxy_s26", "old_bar"]);
-    const s26 = rows[1];
-    assert.deepEqual(s26.today, { shows: 200, clicks: 7 });
-    assert.deepEqual(s26.week, { shows: 300, clicks: 10 });
-    assert.deepEqual(s26.month, { shows: 350, clicks: 11 });
-    assert.deepEqual(rows[0].month, { shows: 0, clicks: 0 });
-    assert.match(rows[2].label, /지금은 안 씀/);
-    assert.equal(clickRateText(s26.today), "3.5%");
-    assert.equal(clickRateText(s26.week), "3.3%");
+    assert.deepEqual(
+      rows.map((r) => [r.id, r.kind, r.sub]),
+      [
+        ["saju_990", "bar", false],
+        ["slot_winter", "slot", false],
+        ["winter_blanket", "bar", true],
+        ["winter_hotpack", "bar", true],
+        ["galaxy_s26", "old", false],
+      ],
+    );
+    const [saju, winter, blanket, hotpack, old] = rows;
+    assert.deepEqual(saju.month, { shows: 0, clicks: 0 });
+    assert.deepEqual(blanket.today, { shows: 200, clicks: 7 });
+    assert.deepEqual(blanket.week, { shows: 300, clicks: 10 });
+    assert.deepEqual(hotpack.month, { shows: 50, clicks: 1 });
+    assert.deepEqual(winter.today, { shows: 200, clicks: 7 });
+    assert.deepEqual(winter.month, { shows: 350, clicks: 11 }, "자리 합계 = 배너 합");
+    assert.match(winter.label, /합계/);
+    assert.match(old.label, /지금은 안 씀/);
+    assert.equal(clickRateText(blanket.today), "3.5%");
+    assert.equal(clickRateText(blanket.week), "3.3%");
     assert.equal(clickRateText({ shows: 0, clicks: 0 }), "-");
-    // 대시보드가 이 표를 보여 준다
+    // 대시보드가 이 표를 보여 준다 (배너 이름 칸은 휴대폰에서 세로로 깨지지 않게 줄바꿈 금지)
     const admin = read("src", "app", "admin", "page.tsx");
     assert.match(admin, /<BarStatsTable rows=\{barStats\} error=\{barStatsError\} \/>/);
-    assert.match(admin, /getBarStats\(ROTATING_BARS\)/);
+    assert.match(admin, /getBarStats\(BAR_SLOTS\)/);
+    assert.match(admin, /whitespace-nowrap \$\{r\.sub \? "pl-7" : "pl-3"\}/);
   });
 
   console.log(`\n하단 순환 바 테스트 ${passed}개 통과`);

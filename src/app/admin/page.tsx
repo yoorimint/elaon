@@ -25,7 +25,7 @@ import {
   type VisitTrendRow,
 } from "@/lib/site-stats";
 import { getPostViewStats, sectionLabel, todayRows, type PostViewRow } from "@/lib/post-view-stats";
-import { ROTATING_BARS } from "@/lib/ads-config";
+import { BAR_SLOTS } from "@/lib/ads-config";
 import { clickRateText, type BarCount, type BarStatRow } from "@/lib/bar-rotation";
 import { getBarStats } from "@/lib/bar-stats-client";
 
@@ -88,7 +88,7 @@ export default function AdminDashboardPage() {
       }));
       // 하단 순환 바 클릭률도 따로 (SQL 실행 전이면 안내만)
       setBarStatsError(null);
-      setBarStats(await getBarStats(ROTATING_BARS).catch((e) => {
+      setBarStats(await getBarStats(BAR_SLOTS).catch((e) => {
         setBarStatsError(e instanceof Error ? e.message : String(e));
         return [];
       }));
@@ -267,7 +267,7 @@ export default function AdminDashboardPage() {
   );
 }
 
-// 하단 순환 바 노출·클릭·클릭률 (src/lib/bar-rotation.ts aggregateBarStats — 오늘·7일·30일)
+// 하단 순환 바 노출·클릭·클릭률 (src/lib/bar-rotation.ts aggregateBarStats — 오늘·7일·30일, 여러 배너 자리는 합계 + 배너별)
 function BarStatsTable({ rows, error }: { rows: BarStatRow[]; error: string | null }) {
   const cell = (c: BarCount) => (
     <>
@@ -294,8 +294,11 @@ function BarStatsTable({ rows, error }: { rows: BarStatRow[]; error: string | nu
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-neutral-100 dark:border-neutral-800 last:border-0">
-                <td className="px-3 py-2">{r.label}</td>
+              <tr
+                key={r.id}
+                className={`border-b border-neutral-100 dark:border-neutral-800 last:border-0 ${r.kind === "slot" ? "bg-neutral-50 dark:bg-neutral-900 font-semibold" : ""} ${r.kind === "old" ? "text-neutral-400" : ""}`}
+              >
+                <td className={`py-2 pr-3 whitespace-nowrap ${r.sub ? "pl-7" : "pl-3"}`}>{r.sub ? `└ ${r.label}` : r.label}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{cell(r.today)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{cell(r.week)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{cell(r.month)}</td>
@@ -305,7 +308,7 @@ function BarStatsTable({ rows, error }: { rows: BarStatRow[]; error: string | nu
         </table>
       )}
       <p className="px-4 py-2 text-[11px] text-neutral-500 border-t border-neutral-100 dark:border-neutral-800">
-        쇼핑 글·관리자 화면을 뺀 모든 화면에서 화면을 열 때마다 다음 배너가 나옵니다. 관리자 본인·이 기기 제외·검색 로봇은 세지 않아요.
+        쇼핑 글·관리자 화면을 뺀 모든 화면에서 화면을 열 때마다 다음 자리의 배너가 나옵니다 (겨울용품 자리는 그 안에서 상품도 돌아가며). 관리자 본인·이 기기 제외·검색 로봇은 세지 않아요.
         쿠팡 배너의 실제 수익은 쿠팡 파트너스 화면에서 확인하세요.
       </p>
     </div>

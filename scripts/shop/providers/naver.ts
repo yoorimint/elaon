@@ -23,11 +23,12 @@ export async function naverSearch(
   type: NaverSearchType,
   query: string,
   display = 10,
+  sort: "sim" | "date" = "sim", // date = 최신순 (유행 찾기에서 뉴스용)
 ): Promise<NaverSearchItem[]> {
   const id = secrets.NAVER_CLIENT_ID;
   const key = secrets.NAVER_CLIENT_SECRET;
   if (!id || !key) throw new Error("네이버 키 미등록");
-  const qs = new URLSearchParams({ query, display: String(display), sort: "sim" });
+  const qs = new URLSearchParams({ query, display: String(display), sort });
   const res = await fetch(`${HOST}/search/v1/${type}?${qs}`, {
     headers: { "X-NCP-APIGW-API-KEY-ID": id, "X-NCP-APIGW-API-KEY": key },
   });

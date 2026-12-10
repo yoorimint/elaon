@@ -80,7 +80,7 @@ async function main() {
       [
         ["slot_saju", ["saju_990"]],
         ["slot_phone", ["s26_violet"]],
-        ["slot_trend", ["trend_meringue", "trend_ugg"]],
+        ["slot_trend", ["trend_meringue", "trend_ugg", "trend_kancho"]],
         ["slot_book", ["book_pipeline"]],
       ],
     );
@@ -110,7 +110,7 @@ async function main() {
     }
     assert.equal(new Set(ROTATING_BARS.map((b) => b.href)).size, ROTATING_BARS.length, "배너마다 다른 링크");
     // 책·유행템은 일반배송 (쿠팡 API 확인) — 로켓배송이라고 쓰면 거짓
-    for (const id of ["book_pipeline", "trend_meringue", "trend_ugg"]) {
+    for (const id of ["book_pipeline", "trend_meringue", "trend_ugg", "trend_kancho"]) {
       const b = ROTATING_BARS.find((x) => x.id === id)!;
       assert.ok(!b.alt.includes("로켓"), `${id} 배너에 로켓배송 문구 없음`);
     }

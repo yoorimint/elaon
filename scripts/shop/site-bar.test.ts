@@ -74,20 +74,29 @@ async function main() {
     for (const [slot, size] of live.entries()) for (let i = 0; i < size; i++) assert.equal(liveFirst.get(`${slot},${i}`), 720 / live.length / size, `${slot},${i}`);
   });
 
-  await test("배너 목록: 사주데이 · 휴대폰(S26) · 유행템(머랭롤·어그) · 책, id·링크·이미지(640×200)·고지 대상이 맞다", async () => {
+  await test("배너 목록: 사주데이 · 머랭롤 · 책 · 칸쵸 (각 25%), id·링크·이미지(640×200)·고지 대상이 맞다", async () => {
     assert.deepEqual(
       BAR_SLOTS.map((s) => [s.id, s.bars.map((b) => b.id)]),
       [
         ["slot_saju", ["saju_990"]],
-        ["slot_phone", ["s26_violet"]],
-        ["slot_trend", ["trend_meringue", "trend_kancho"]],
+        ["slot_meringue", ["trend_meringue"]],
         ["slot_book", ["book_pipeline"]],
+        ["slot_kancho", ["trend_kancho"]],
       ],
     );
+    // 사장님 지시 (2026-12-10): 배너마다 똑같은 비율로 나온다 — 한 자리에 배너를 여러 개 넣으면 그 배너들만 덜 나오므로 실패
+    const shown = new Map<string, number>();
+    const sizes = BAR_SLOTS.map((s) => s.bars.length);
+    for (let t = 0; t < 720; t++) {
+      const [slot, i] = barAtTurn(t, sizes)!;
+      const id = BAR_SLOTS[slot].bars[i].id;
+      shown.set(id, (shown.get(id) ?? 0) + 1);
+    }
+    for (const b of ROTATING_BARS) assert.equal(shown.get(b.id), 720 / ROTATING_BARS.length, `${b.id} 노출 비율이 다른 배너와 같음`);
     const ids = [...BAR_SLOTS.map((s) => s.id), ...ROTATING_BARS.map((b) => b.id)];
     assert.equal(new Set(ids).size, ids.length, "자리·배너 id 중복 없음 (관리자 표 줄 이름이 겹치면 안 됨)");
     // 예전 배너 id 는 다시 쓰지 않는다 (그림·문구가 다른 기록이 섞이지 않게)
-    for (const old of ["sajuday", "galaxy_s26", "iphone_duo", "winter_blanket", "winter_hotpack", "winter_footwarmer", "trend_ugg"]) assert.ok(!ids.includes(old), old);
+    for (const old of ["sajuday", "galaxy_s26", "iphone_duo", "winter_blanket", "winter_hotpack", "winter_footwarmer", "trend_ugg", "s26_violet"]) assert.ok(!ids.includes(old), old);
     for (const b of ROTATING_BARS) {
       assert.match(b.id, BAR_ID_PATTERN, b.id);
       assert.ok(b.label && b.alt, b.id);

@@ -308,7 +308,7 @@ function BarStatsTable({ rows, error }: { rows: BarStatRow[]; error: string | nu
         </table>
       )}
       <p className="px-4 py-2 text-[11px] text-neutral-500 border-t border-neutral-100 dark:border-neutral-800">
-        쇼핑 글·관리자 화면을 뺀 모든 화면에서 화면을 열 때마다 다음 자리의 배너가 나옵니다 (겨울용품 자리는 그 안에서 상품도 돌아가며). 관리자 본인·이 기기 제외·검색 로봇은 세지 않아요.
+        쇼핑 글·관리자 화면을 뺀 모든 화면에서 화면을 열 때마다 다음 자리의 배너가 나옵니다 (유행템 자리는 그 안에서 상품도 돌아가며). 관리자 본인·이 기기 제외·검색 로봇은 세지 않아요.
         쿠팡 배너의 실제 수익은 쿠팡 파트너스 화면에서 확인하세요.
       </p>
     </div>

@@ -1,5 +1,5 @@
-// 하단 순환 바 회귀 테스트 — 2026-12-05 사장님 결정, 2026-12-07 자리(사주데이·휴대폰·겨울용품) 개편
-//  - 쇼핑 글·관리자 화면을 뺀 모든 화면에 자리를 차례대로 돌려 띄우고(겨울용품 자리는 안에서 상품도 순환),
+// 하단 순환 바 회귀 테스트 — 2026-12-05 사장님 결정, 2026-12-07 자리 개편, 2026-12-10 겨울용품 → 유행템(머랭롤·어그)
+//  - 쇼핑 글·관리자 화면을 뺀 모든 화면에 자리를 차례대로 돌려 띄우고(배너 여러 개인 자리는 안에서 상품도 순환),
 //    노출·클릭을 세서 관리자 화면에 자리 합계·배너별 클릭률
 //  실행: npm run test:shop (이 파일만: npx tsx --tsconfig tsconfig.json scripts/shop/site-bar.test.ts)
 
@@ -64,7 +64,7 @@ async function main() {
       first.set(k, (first.get(k) ?? 0) + 1);
     }
     assert.deepEqual(Object.fromEntries([...first].sort()), { "0,0": 240, "1,0": 240, "2,0": 80, "2,1": 80, "2,2": 80 });
-    // 지금 자리 구성(사주데이·휴대폰·겨울용품 3개·책)에서도 무작위 시작이 고르게
+    // 지금 자리 구성(사주데이·휴대폰·유행템 2개·책)에서도 무작위 시작이 고르게
     const live = BAR_SLOTS.map((s) => s.bars.length);
     const liveFirst = new Map<string, number>();
     for (let t = 0; t < 720; t++) {
@@ -74,20 +74,20 @@ async function main() {
     for (const [slot, size] of live.entries()) for (let i = 0; i < size; i++) assert.equal(liveFirst.get(`${slot},${i}`), 720 / live.length / size, `${slot},${i}`);
   });
 
-  await test("배너 목록: 사주데이 · 휴대폰(S26) · 겨울용품(전기요·핫팩·발난로) · 책, id·링크·이미지(640×200)·고지 대상이 맞다", async () => {
+  await test("배너 목록: 사주데이 · 휴대폰(S26) · 유행템(머랭롤·어그) · 책, id·링크·이미지(640×200)·고지 대상이 맞다", async () => {
     assert.deepEqual(
       BAR_SLOTS.map((s) => [s.id, s.bars.map((b) => b.id)]),
       [
         ["slot_saju", ["saju_990"]],
         ["slot_phone", ["s26_violet"]],
-        ["slot_winter", ["winter_blanket", "winter_hotpack", "winter_footwarmer"]],
+        ["slot_trend", ["trend_meringue", "trend_ugg"]],
         ["slot_book", ["book_pipeline"]],
       ],
     );
     const ids = [...BAR_SLOTS.map((s) => s.id), ...ROTATING_BARS.map((b) => b.id)];
     assert.equal(new Set(ids).size, ids.length, "자리·배너 id 중복 없음 (관리자 표 줄 이름이 겹치면 안 됨)");
     // 예전 배너 id 는 다시 쓰지 않는다 (그림·문구가 다른 기록이 섞이지 않게)
-    for (const old of ["sajuday", "galaxy_s26", "iphone_duo"]) assert.ok(!ids.includes(old), old);
+    for (const old of ["sajuday", "galaxy_s26", "iphone_duo", "winter_blanket", "winter_hotpack", "winter_footwarmer"]) assert.ok(!ids.includes(old), old);
     for (const b of ROTATING_BARS) {
       assert.match(b.id, BAR_ID_PATTERN, b.id);
       assert.ok(b.label && b.alt, b.id);
@@ -99,7 +99,7 @@ async function main() {
       assert.equal(meta.width, b.width * 2, `${b.src} 가로 (화면의 2배)`);
       assert.ok(Math.abs((meta.height ?? 0) - b.height * 2) <= 1, `${b.src} 세로`);
       // 확인 안 된 단정 문구는 쓰지 않는다 (조사 보고서: 표시광고법 — 지역·주문 시각에 따라 사실이 아닐 수 있음)
-      assert.ok(!/오늘 주문|와우 할인가|재고/.test(b.alt), `${b.id} 단정 문구`);
+      assert.ok(!/오늘 주문|와우 할인가|재고|품절|한정/.test(b.alt), `${b.id} 단정·가짜 희소성 문구`);
     }
     const saju = BAR_SLOTS[0].bars[0];
     assert.equal(saju.coupang, false);
@@ -109,9 +109,11 @@ async function main() {
       assert.match(b.href, /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9]+$/, `${b.id} 파트너스 링크`);
     }
     assert.equal(new Set(ROTATING_BARS.map((b) => b.href)).size, ROTATING_BARS.length, "배너마다 다른 링크");
-    // 책은 일반배송 (2026-12-07 쿠팡 API) — 로켓배송이라고 쓰면 거짓
-    const book = ROTATING_BARS.find((b) => b.id === "book_pipeline")!;
-    assert.ok(!book.alt.includes("로켓"), "책 배너에 로켓배송 문구 없음");
+    // 책·유행템은 일반배송 (쿠팡 API 확인) — 로켓배송이라고 쓰면 거짓
+    for (const id of ["book_pipeline", "trend_meringue", "trend_ugg"]) {
+      const b = ROTATING_BARS.find((x) => x.id === id)!;
+      assert.ok(!b.alt.includes("로켓"), `${id} 배너에 로켓배송 문구 없음`);
+    }
   });
 
   await test("화면: 레이아웃이 순환 바를 띄우고, 쿠팡 바는 고지 문구 틀·sponsored, 사주데이는 고지 없음", () => {

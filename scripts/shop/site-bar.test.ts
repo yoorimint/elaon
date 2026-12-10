@@ -80,14 +80,14 @@ async function main() {
       [
         ["slot_saju", ["saju_990"]],
         ["slot_phone", ["s26_violet"]],
-        ["slot_trend", ["trend_meringue", "trend_ugg", "trend_kancho"]],
+        ["slot_trend", ["trend_meringue", "trend_kancho"]],
         ["slot_book", ["book_pipeline"]],
       ],
     );
     const ids = [...BAR_SLOTS.map((s) => s.id), ...ROTATING_BARS.map((b) => b.id)];
     assert.equal(new Set(ids).size, ids.length, "자리·배너 id 중복 없음 (관리자 표 줄 이름이 겹치면 안 됨)");
     // 예전 배너 id 는 다시 쓰지 않는다 (그림·문구가 다른 기록이 섞이지 않게)
-    for (const old of ["sajuday", "galaxy_s26", "iphone_duo", "winter_blanket", "winter_hotpack", "winter_footwarmer"]) assert.ok(!ids.includes(old), old);
+    for (const old of ["sajuday", "galaxy_s26", "iphone_duo", "winter_blanket", "winter_hotpack", "winter_footwarmer", "trend_ugg"]) assert.ok(!ids.includes(old), old);
     for (const b of ROTATING_BARS) {
       assert.match(b.id, BAR_ID_PATTERN, b.id);
       assert.ok(b.label && b.alt, b.id);
@@ -110,7 +110,7 @@ async function main() {
     }
     assert.equal(new Set(ROTATING_BARS.map((b) => b.href)).size, ROTATING_BARS.length, "배너마다 다른 링크");
     // 책·유행템은 일반배송 (쿠팡 API 확인) — 로켓배송이라고 쓰면 거짓
-    for (const id of ["book_pipeline", "trend_meringue", "trend_ugg", "trend_kancho"]) {
+    for (const id of ["book_pipeline", "trend_meringue", "trend_kancho"]) {
       const b = ROTATING_BARS.find((x) => x.id === id)!;
       assert.ok(!b.alt.includes("로켓"), `${id} 배너에 로켓배송 문구 없음`);
     }

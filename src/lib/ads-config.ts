@@ -138,6 +138,9 @@ export const BAR_SLOTS: readonly BarSlot[] = [
       // 쿠팡 상품 9840226105 (어그 클래식 울트라 미니 1116109, 98,000원 일반배송). 쿠팡 'UGG' 검색 위쪽의
       // 다른 호주 브랜드(산 모양 로고) 상품은 쓰지 않는다 — 우리가 아는 어그로 오해할 수 있음
       coupangBar("trend_ugg", "어그 울트라 미니", "https://link.coupang.com/a/jmct3Z3ujQ", "/img/bar-trend-ugg.webp", "어그 울트라 미니 — 쿠팡에서 보기"),
+      // 쿠팡 상품 9868633322 (칸쵸 초코·단팥·야채호빵 4개씩 12개, 14,500원 일반배송) — 2026-12 품절 대란
+      // (네이버 검색량 2주 새 +334%). 세트 상품이라 사진은 세 봉지를 다 보여 주고 "단팥·야채 함께"를 적는다.
+      coupangBar("trend_kancho", "칸쵸 초코호빵", "https://link.coupang.com/a/jme40vyCVE", "/img/bar-trend-kancho.webp", "칸쵸 초코호빵 — 단팥·야채 함께 12개, 쿠팡에서 보기"),
     ],
   },
   {

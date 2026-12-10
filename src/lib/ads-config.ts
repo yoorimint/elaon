@@ -70,9 +70,9 @@ export const INFO_GUIDE_BAR_LABEL = "📖 관련 구매 가이드";
 // 다시 켜려면 true 로 (그러면 생활정보 글은 순환 바 대신 가이드 바 — 같은 카테고리 쇼핑 글이 없으면 바 없음).
 export const INFO_GUIDE_BAR_ENABLED = false;
 
-// 하단 순환 바 (2026-12-05 사장님 결정, 2026-12-07 자리·상품 개편·책 자리 추가 — src/components/SiteBottomBar.tsx).
+// 하단 순환 바 (2026-12-05 사장님 결정, 2026-12-07 자리·상품 개편·책 자리 추가, 2026-12-10 겨울용품 → 유행템 — src/components/SiteBottomBar.tsx).
 //  - 쇼핑 글 화면·관리자 화면을 뺀 모든 화면에 아래 "자리(BAR_SLOTS)"를 차례대로 돌려 띄운다 (hidesSiteBottomBar).
-//  - 자리 안에 배너가 여러 개면(겨울용품) 그 자리 차례가 올 때마다 다음 배너 — 같은 그림만 보다 질리지 않게.
+//  - 자리 안에 배너가 여러 개면(유행템) 그 자리 차례가 올 때마다 다음 배너 — 같은 그림만 보다 질리지 않게.
 //    관리자 표는 자리 합계 + 배너별로 보여 준다 (방문자가 적어 자리 단위로 묶어야 비교가 빨리 나온다).
 //  - 같은 브라우저가 화면을 열 때마다 다음 차례. 처음 온 방문자는 무작위로 시작 (src/lib/bar-rotation.ts).
 //  - 노출·클릭은 날짜별 숫자만 site_bar_stats 에 (supabase/site-bar-stats.sql), 관리자 대시보드에 클릭률.
@@ -128,15 +128,16 @@ export const BAR_SLOTS: readonly BarSlot[] = [
     ],
   },
   {
-    id: "slot_winter",
-    label: "겨울용품",
+    // 2026-12-10 겨울용품(전기요·핫팩·발난로) 자리를 교체 — 12월 초 이상고온으로 핫팩 매출 감소 보도, 유행 상품으로.
+    // 그림은 사진 위주(글자는 상품명 + "쿠팡에서 보기"만). 유행은 3~4개월이면 바뀌니 1~2월에 다시 고른다.
+    id: "slot_trend",
+    label: "유행템",
     bars: [
-      // 쿠팡 상품 210573889 (한일 탄소열선 전기요 — 로켓배송)
-      coupangBar("winter_blanket", "한일 전기요", "https://link.coupang.com/a/jg41bQXXmC", "/img/bar-winter-blanket.webp", "한일 전기요 — 이불 속부터 따뜻하게. 로켓배송 가격 보기"),
-      // 쿠팡 상품 9032104227 (해피데이 포켓형 핫팩 — 로켓배송)
-      coupangBar("winter_hotpack", "포켓 핫팩", "https://link.coupang.com/a/jg41bT209Q", "/img/bar-winter-hotpack.webp", "포켓 핫팩 — 출근길 주머니에 하나씩. 로켓배송 가격 보기"),
-      // 쿠팡 상품 9748502002 (메리드웰 온열 발난로 — 로켓배송)
-      coupangBar("winter_footwarmer", "온열 발난로", "https://link.coupang.com/a/jg41b2EXSe", "/img/bar-winter-footwarmer.webp", "온열 발난로 — 책상 밑이 추울 때. 로켓배송 가격 보기"),
+      // 쿠팡 상품 9852967003 (생딸기 머랭롤, 11,900원 일반배송) — 연말 화제 디저트 (PPSS 2026-12-07: 2주 새 검색 관심도 9배)
+      coupangBar("trend_meringue", "딸기 머랭롤", "https://link.coupang.com/a/jmct3U3KQ8", "/img/bar-trend-meringue.webp", "딸기 머랭롤 — 쿠팡에서 보기"),
+      // 쿠팡 상품 9840226105 (어그 클래식 울트라 미니 1116109, 98,000원 일반배송). 쿠팡 'UGG' 검색 위쪽의
+      // 다른 호주 브랜드(산 모양 로고) 상품은 쓰지 않는다 — 우리가 아는 어그로 오해할 수 있음
+      coupangBar("trend_ugg", "어그 울트라 미니", "https://link.coupang.com/a/jmct3Z3ujQ", "/img/bar-trend-ugg.webp", "어그 울트라 미니 — 쿠팡에서 보기"),
     ],
   },
   {

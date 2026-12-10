@@ -1,2 +1,2 @@
 # 이 파일을 바꿔 작업 브랜치(ccr-*)에 push 하면 .github/workflows/ops-check.yml 이 1회 실행된다 (읽기 전용 운영 점검)
-check: 39 — 유행템 찾기 (뉴스 + 검색어 트렌드)
+check: 40 — 새 유행 후보 검색량·쿠팡 판매 확인

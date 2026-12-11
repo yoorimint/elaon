@@ -286,6 +286,23 @@ jobs:
         run: |
           curl -s -m 20 "$SUPABASE_URL/rest/v1/site_bar_stats?select=*&order=stat_day.desc,bar_id" \
             -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("줄 수:", len(r) if isinstance(r,list) else r); [print(x["stat_day"], x["bar_id"], "노출", x["shows"], "클릭", x["clicks"]) for x in (r if isinstance(r,list) else [])]'
+          # 방문자 수(헤더 '오늘')와 배너 노출 수 비교용: 최근 2일 방문의 첫 화면(구역별)·로그인 여부·세션 수 — 숫자와 화면 주소만
+          curl -s -m 20 "$SUPABASE_URL/rest/v1/site_visits?select=visited_date,landing_path,visit_count,user_id&order=visited_date.desc&limit=5000&visited_date=gte.$(TZ=Asia/Seoul date -d '1 day ago' +%F)" \
+            -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c '
+          import json, sys, collections
+          r = json.load(sys.stdin)
+          if not isinstance(r, list): print("방문 기록 읽기 실패:", str(r)[:200]); sys.exit(0)
+          def area(p):
+              p = p or "(알 수 없음)"
+              if p == "/": return "/ (첫 화면)"
+              parts = p.strip("/").split("/")
+              return "/" + parts[0] + ("/글" if len(parts) > 1 else "")
+          for day in sorted({x["visited_date"] for x in r}, reverse=True):
+              rows = [x for x in r if x["visited_date"] == day]
+              c = collections.Counter(area(x["landing_path"]) for x in rows)
+              print(f"\n[방문 {day}] 방문자 {len(rows)} · 세션 합 {sum(x["visit_count"] for x in rows)} · 로그인 {sum(1 for x in rows if x["user_id"])}")
+              for k, n in c.most_common(): print(f"  첫 화면 {k}: {n}")
+          '
           # 운영자 점검용 바(zz_check — 실제 바 목록에 없는 id)로 넣은 확인 기록은 읽은 뒤 지운다 (관리자 표에 남지 않게)
           curl -s -m 20 -o /dev/null -w "점검용 기록 지우기: %{http_code}\n" -X DELETE "$SUPABASE_URL/rest/v1/site_bar_stats?bar_id=eq.zz_check" \
             -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY"

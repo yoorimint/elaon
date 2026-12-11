@@ -287,7 +287,7 @@ jobs:
           curl -s -m 20 "$SUPABASE_URL/rest/v1/site_bar_stats?select=*&order=stat_day.desc,bar_id" \
             -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("줄 수:", len(r) if isinstance(r,list) else r); [print(x["stat_day"], x["bar_id"], "노출", x["shows"], "클릭", x["clicks"]) for x in (r if isinstance(r,list) else [])]'
           # 방문자 수(헤더 '오늘')와 배너 노출 수 비교용: 최근 2일 방문의 첫 화면(구역별)·로그인 여부·세션 수 — 숫자와 화면 주소만
-          curl -s -m 20 "$SUPABASE_URL/rest/v1/site_visits?select=visited_date,landing_path,visit_count,user_id&order=visited_date.desc&limit=5000&visited_date=gte.$(TZ=Asia/Seoul date -d '1 day ago' +%F)" \
+          curl -s -m 20 "$SUPABASE_URL/rest/v1/site_visits?select=visited_date,landing_path,visit_count,user_id,referrer&order=visited_date.desc&limit=5000&visited_date=gte.$(TZ=Asia/Seoul date -d '1 day ago' +%F)" \
             -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" | python3 -c '
           import json, sys, collections
           r = json.load(sys.stdin)
@@ -302,6 +302,11 @@ jobs:
               c = collections.Counter(area(x["landing_path"]) for x in rows)
               print(f"\n[방문 {day}] 방문자 {len(rows)} · 세션 합 {sum(x["visit_count"] for x in rows)} · 로그인 {sum(1 for x in rows if x["user_id"])}")
               for k, n in c.most_common(): print(f"  첫 화면 {k}: {n}")
+              # 어디서 왔나 (도메인만) — 첫 화면 구역별. 비어 있으면 주소 직접 입력·앱·로봇
+              def dom(u): return (u or "").split("/")[2] if (u or "").count("/") >= 2 else "(없음)"
+              for k, _ in c.most_common(3):
+                  d = collections.Counter(dom(x["referrer"]) for x in rows if area(x["landing_path"]) == k)
+                  print(f"  └ {k} 유입: " + ", ".join(f"{a} {n}" for a, n in d.most_common(6)))
           '
           # 운영자 점검용 바(zz_check — 실제 바 목록에 없는 id)로 넣은 확인 기록은 읽은 뒤 지운다 (관리자 표에 남지 않게)
           curl -s -m 20 -o /dev/null -w "점검용 기록 지우기: %{http_code}\n" -X DELETE "$SUPABASE_URL/rest/v1/site_bar_stats?bar_id=eq.zz_check" \

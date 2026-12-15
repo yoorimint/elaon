@@ -1,3 +1,4 @@
+import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
@@ -328,6 +329,7 @@ function HubBody({
     <>
       <HeroSection item={item} />
       <SiteInfoBox item={item} />
+      <InlineCoupangBanner position="top" />
       <section className="mb-10">
         <h2 className="text-xl font-bold mb-4 text-neutral-800 dark:text-neutral-200 border-l-4 border-brand pl-3">
           📋 신청·이용 가능 항목 {subItems.length}가지
@@ -358,6 +360,8 @@ function RichDetailBody({
           <p key={i}>{p}</p>
         ))}
       </section>
+
+      <InlineCoupangBanner position="top" />
 
       {detail.features.length > 0 && (
         <section className="mb-10">
@@ -421,6 +425,8 @@ function RichDetailBody({
           </div>
         </section>
       )}
+
+      <InlineCoupangBanner position="mid" />
 
       {(detail.pros || detail.cons) && (
         <section className="mb-10 grid sm:grid-cols-2 gap-3">
@@ -635,7 +641,9 @@ function BasicDetailBody({
       <section className="mb-10 text-[15px] leading-relaxed text-neutral-700 dark:text-neutral-300">
         <p>{item.details}</p>
       </section>
+      <InlineCoupangBanner position="top" />
       <BasicFactsSection item={item} />
+      <InlineCoupangBanner position="mid" />
       <UseCasesSection item={item} />
       <TipSection item={item} />
       <RelatedItemsSection item={item} category={category} />
@@ -729,6 +737,9 @@ export default function HubPage({ params }: { params: Params }) {
         ) : (
           <BasicDetailBody item={item} category={cat} />
         )}
+
+        {/* 글 안 쿠팡 배너: 첫 배너·가운데는 본문 종류별(HubBody·RichDetailBody·BasicDetailBody), 끝은 여기 공통 */}
+        <InlineCoupangBanner position="end" />
 
         <section className="mb-8 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
           <div className="text-sm font-semibold text-neutral-700 dark:text-neutral-200 mb-2">

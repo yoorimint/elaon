@@ -1,3 +1,4 @@
+import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -142,7 +143,12 @@ export default function ChecklistDetailPage({
           최종 검토 {c.updatedAt} · 정부 정책·금액·기한은 매년 변동될 수 있으므로 신청 시점에 공식 사이트에서 최신 정보를 재확인하시기 바랍니다.
         </p>
 
+        {/* 글 안 쿠팡 배너: 소개 뒤·체크리스트 뒤·자주 묻는 질문 뒤 */}
+        <InlineCoupangBanner position="top" />
+
         <ChecklistRunner checklist={c} />
+
+        <InlineCoupangBanner position="mid" />
 
         <section className="mt-12">
           <h2 className="text-xl font-bold mb-4">자주 묻는 질문</h2>
@@ -166,6 +172,8 @@ export default function ChecklistDetailPage({
             ))}
           </div>
         </section>
+
+        <InlineCoupangBanner position="end" />
 
         <section className="mt-10 text-sm text-neutral-700 dark:text-neutral-300">
           이 체크리스트에 등장한 사이트는{" "}

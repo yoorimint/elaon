@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { Header } from "@/components/Header";
 import { VisitLogger } from "@/components/VisitLogger";
 import { SiteBottomBar } from "@/components/SiteBottomBar";
+import { SITE_BOTTOM_BAR_ENABLED } from "@/lib/ads-config";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.eloan.kr"),
@@ -109,7 +110,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <VisitLogger />
           <Header />
           {children}
-          <SiteBottomBar />
+          {/* 하단 고정 순환 바: 2026-12-15 끔 (SITE_BOTTOM_BAR_ENABLED) */}
+          {SITE_BOTTOM_BAR_ENABLED && <SiteBottomBar />}
         </AuthProvider>
       </body>
     </html>

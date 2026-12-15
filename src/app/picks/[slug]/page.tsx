@@ -1,3 +1,6 @@
+import { Fragment } from "react";
+import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
+import { middleSectionIndex } from "@/lib/inline-banner-plan";
 import { ShopLatestLinks } from "@/components/ShopLatestLinks";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -246,7 +249,10 @@ export default function PickCategoryPage({ params }: { params: Params }) {
       <main className="mx-auto max-w-4xl px-5 py-10 sm:py-14">
         {/* Breadcrumb */}
         <nav className="text-sm text-neutral-500">
-          <Link href="/" className="hover:text-neutral-900 dark:hover:text-white">
+          <Link
+            href="/"
+            className="hover:text-neutral-900 dark:hover:text-white"
+          >
             홈
           </Link>
           {" / "}
@@ -278,6 +284,9 @@ export default function PickCategoryPage({ params }: { params: Params }) {
             <p key={i}>{p}</p>
           ))}
         </section>
+
+        {/* 글 안 쿠팡 배너 (첫 문단 아래·묶음 가운데·자주 묻는 질문 뒤 — src/lib/ads-config.ts INLINE_COUPANG_BANNERS) */}
+        <InlineCoupangBanner position="top" />
 
         {/* 선정 기준 */}
         <section className="mb-10 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/40 p-5">
@@ -317,20 +326,25 @@ export default function PickCategoryPage({ params }: { params: Params }) {
 
         {/* 그룹별 카드 */}
         {cat.groups.map((g, i) => (
-          <section key={i} id={`g-${i}`} className="mb-10 scroll-mt-24">
-            <h2 className="text-xl font-bold mb-4 text-neutral-800 dark:text-neutral-200 border-l-4 border-brand pl-3">
-              {g.title}
-            </h2>
-            <div className="space-y-3">
-              {g.items.map((it) => (
-                <ItemCard
-                  key={it.url + it.name}
-                  item={it}
-                  categorySlug={cat.slug}
-                />
-              ))}
-            </div>
-          </section>
+          <Fragment key={i}>
+            {i === middleSectionIndex(cat.groups.length) && (
+              <InlineCoupangBanner position="mid" />
+            )}
+            <section id={`g-${i}`} className="mb-10 scroll-mt-24">
+              <h2 className="text-xl font-bold mb-4 text-neutral-800 dark:text-neutral-200 border-l-4 border-brand pl-3">
+                {g.title}
+              </h2>
+              <div className="space-y-3">
+                {g.items.map((it) => (
+                  <ItemCard
+                    key={it.url + it.name}
+                    item={it}
+                    categorySlug={cat.slug}
+                  />
+                ))}
+              </div>
+            </section>
+          </Fragment>
         ))}
 
         {/* 쇼핑 카테고리에서는 최신 쇼핑 비교글로 연결 */}
@@ -361,6 +375,8 @@ export default function PickCategoryPage({ params }: { params: Params }) {
             ))}
           </div>
         </section>
+
+        <InlineCoupangBanner position="end" />
 
         {/* 관련 검색어 */}
         <section className="mb-10 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
@@ -399,7 +415,9 @@ export default function PickCategoryPage({ params }: { params: Params }) {
         </section>
 
         <p className="mt-8 text-xs text-neutral-500 leading-relaxed">
-          본 디렉토리는 등록 사이트와 제휴 관계가 없습니다. 라이선스·이용약관·요금 정보는 작성 시점 기준이며, 최신 내용은 각 사이트의 공식 페이지에서 다시 확인해주세요.
+          본 디렉토리는 등록 사이트와 제휴 관계가 없습니다.
+          라이선스·이용약관·요금 정보는 작성 시점 기준이며, 최신 내용은 각
+          사이트의 공식 페이지에서 다시 확인해주세요.
         </p>
       </main>
     </>

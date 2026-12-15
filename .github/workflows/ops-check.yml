@@ -375,6 +375,9 @@ jobs:
                   print(f"[{kw}] 실패 {e.code}: {e.read().decode()[:200]}")
                   continue
               print(f"\n[{kw}] {d.get('notice', '').split('.')[0]} · 캐시 {d.get('cached')}")
+              # 이 키로 만든 링크가 어느 파트너스 계정 것인지 (추적 코드 lptag 만 — 링크를 열지 않는다)
+              tags = sorted({t for p in d.get("products") or [] for t in re.findall(r"lptag=(AF\d+)", p.get("url") or "")})
+              print(f"  추적 코드: {', '.join(tags) or '없음'}")
               for p in d.get("products") or []:
                   print(f"  {p.get('rank')}. {p.get('priceText') or '가격 없음'} · {'로켓' if p.get('isRocket') else '일반'} · {p.get('name')} · 상품 {p.get('productId')} · 이미지 {p.get('image')}")
           PY

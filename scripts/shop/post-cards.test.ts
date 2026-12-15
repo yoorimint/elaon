@@ -29,6 +29,7 @@ import {
   NONE_POLICY_SINCE,
   NONE_RETRY_DAYS,
   noneDueForRetry,
+  forcedTodo,
   parseForcedKeywords,
   pickCardForPost,
   pickTargets,
@@ -322,6 +323,29 @@ async function main() {
     const banned = fakeDeps();
     assert.equal((await pickCardForPost(mousePost, banned.deps, "멀티 비타민")).kind, "none");
     assert.equal(banned.calls.search.length, 0);
+  });
+
+  await test("지정 검색어가 있으면 AI 상품 고르기가 막혀도(호출 실패·응답 모양 틀림) 검색 1위로 카드 — Gemini 혼잡 때 멈추지 않게", async () => {
+    const failingAi: PickDeps = { ...fakeDeps().deps, ask: async () => Promise.reject(new Error("503 혼잡")) };
+    const out = await pickCardForPost(mousePost, failingAi, "가죽 마우스패드");
+    assert.equal(out.kind, "card");
+    if (out.kind === "card") assert.equal(out.save.product_id, 111);
+    assert.equal((await pickCardForPost(mousePost, fakeDeps({ pick: "모름" }).deps, "가죽 마우스패드")).kind, "card");
+    // 지정이 없으면 그대로 다음 실행에 다시
+    assert.equal((await pickCardForPost(mousePost, failingAi)).kind, "retry");
+  });
+
+  await test("지정 글 고르기: 공개 글만, 같은 검색어로 이미 카드가 있으면 건너뜀(매시간 되풀이 방지), 검색어를 바꾸거나 카드 없음이면 다시, 최대 4편", () => {
+    const forced = new Map([["a", "전기장판"], ["b", "수건"], ["c", "쌀통"], ["d", "구연산"], ["e", "귤"], ["f", "패딩 세제"], ["z", "숨긴 글"]]);
+    const published = new Set(["a", "b", "c", "d", "e", "f"]);
+    const rows = [
+      { slug: "a", status: "card", keyword: "전기장판" },
+      { slug: "b", status: "card", keyword: "수건 걸이" },
+      { slug: "c", status: "none", keyword: "쌀통" },
+    ];
+    assert.deepEqual(forcedTodo(forced, published, rows), ["b", "c", "d", "e"]);
+    assert.deepEqual(forcedTodo(forced, published, rows, 10), ["b", "c", "d", "e", "f"]);
+    assert.deepEqual(forcedTodo(new Map(), published, rows), []);
   });
 
   await test("글 하나 고르기: 저장하지 않는 경우 — 쿠팡 한도 초과는 멈춤, 실패는 다시, 링크 검사 실패는 오류", async () => {

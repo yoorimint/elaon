@@ -26,6 +26,7 @@ import {
   CARD_SEARCH_LIMIT,
   POST_CARDS_PER_RUN,
   cardImagePath,
+  forcedTodo,
   isMissingTableError,
   pickCardForPost,
   noneDueForRetry,
@@ -82,8 +83,8 @@ async function main() {
   const { sb, key } = sbOf();
 
   // 표 확인 + 이미 본 글
-  const done = await allRows<{ slug: string; status: string; picked_at: string }>((from, to) =>
-    sb.from(POST_CARDS_TABLE).select("slug,status,picked_at").eq("section", SECTION).order("slug").range(from, to),
+  const done = await allRows<{ slug: string; status: string; picked_at: string; keyword: string | null }>((from, to) =>
+    sb.from(POST_CARDS_TABLE).select("slug,status,picked_at,keyword").eq("section", SECTION).order("slug").range(from, to),
   );
   if (isMissingTableError(done.error)) {
     console.log("표 post_product_cards 가 없음 — supabase/post-product-cards.sql 을 먼저 실행해야 함 (Supabase SQL 편집기). 이번 실행은 아무것도 안 함");
@@ -99,10 +100,10 @@ async function main() {
       .range(from, to),
   );
   if (posts.error) throw new Error(`글 목록 읽기 실패: ${posts.error.message}`);
-  // 사장님 지정 검색어 글 먼저 (표에 줄이 있어도 다시), 남은 자리에 아직 안 본 글
+  // 지정 검색어 글 먼저 (표에 줄이 있어도 다시 — 같은 검색어로 이미 카드가 있으면 건너뜀), 남은 자리에 아직 안 본 글
   const forced = parseForcedKeywords(process.env.POST_CARD_FORCE);
   const published = new Set(posts.rows.map((r) => r.slug));
-  const forcedTargets = [...forced.keys()].filter((slug) => published.has(slug)).slice(0, POST_CARDS_PER_RUN).map((slug) => ({ slug }));
+  const forcedTargets = forcedTodo(forced, published, done.rows).map((slug) => ({ slug }));
   // 이미 본 글은 건너뛰되, 카드 없음 줄 중 다시 볼 때가 된 것(noneDueForRetry)은 다시 고른다
   const retry = done.rows.filter((r) => noneDueForRetry(r));
   const skip = new Set([...done.rows.filter((r) => !noneDueForRetry(r)).map((r) => r.slug), ...forcedTargets.map((t) => t.slug)]);

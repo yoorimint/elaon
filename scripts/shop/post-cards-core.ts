@@ -100,6 +100,21 @@ export function parseForcedKeywords(text: string | undefined | null): Map<string
   return out;
 }
 
+// 지정 검색어 중 이번에 실제로 볼 글: 공개된 글이고, 표에 이미 "같은 검색어로 고른 카드"가 있는 글은 뺀다
+// (지정 줄을 파일에 남겨 둔 채 매시간 다시 실행해도 같은 글을 되풀이하지 않고 다음 지정 글로 넘어가게)
+export function forcedTodo(
+  forced: ReadonlyMap<string, string>,
+  published: ReadonlySet<string>,
+  rows: readonly { slug: string; status: string; keyword?: string | null }[],
+  max = POST_CARDS_PER_RUN,
+): string[] {
+  const doneWith = new Map(rows.filter((r) => r.status === "card").map((r) => [r.slug, r.keyword ?? null]));
+  return [...forced]
+    .filter(([slug, keyword]) => published.has(slug) && doneWith.get(slug) !== keyword)
+    .map(([slug]) => slug)
+    .slice(0, max);
+}
+
 export function pickTargets<T extends { slug: string }>(posts: readonly T[], done: ReadonlySet<string>, max = POST_CARDS_PER_RUN): T[] {
   return posts.filter((p) => !done.has(p.slug)).slice(0, max);
 }
@@ -314,6 +329,8 @@ export type PickOutcome =
 const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 160);
 
 // forcedKeyword: 사장님이 정한 검색어 (지정 요청 — parseForcedKeywords). 있으면 AI 검색어 단계를 건너뛴다 (금지 품목 거르기·링크 검사는 그대로)
+const FORCED_TOP_PICK = { index: null, why: "AI 상품 고르기가 막혀 지정 검색어의 검색 1위" } as const;
+
 export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyword: string | null = null): Promise<PickOutcome> {
   const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
   const none = (keyword: string | null, reason: string, log: string): PickOutcome => ({ kind: "none", save: { ...base, status: "none", keyword, reason }, log });
@@ -351,8 +368,11 @@ export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyw
     const summary = postExcerpt(post.blocks, PICK_SUMMARY_CHARS);
     pick = parsePickAnswer(await deps.ask(pickPrompt({ title: post.title, summary, keyword, why: ans.why, candidates }), PICK_SCHEMA), candidates.length);
   } catch (e) {
-    return { kind: "retry", log: `AI 상품 고르기 실패 — 다음 실행에 다시 (${short(e)})` };
+    // 지정 검색어는 이미 글에 맞춘 구체적인 말이라 AI 가 막혀도 검색 1위 후보로 간다 (Gemini 혼잡 때 멈추지 않게)
+    if (forcedKeyword) pick = FORCED_TOP_PICK;
+    else return { kind: "retry", log: `AI 상품 고르기 실패 — 다음 실행에 다시 (${short(e)})` };
   }
+  if (!pick && forcedKeyword) pick = FORCED_TOP_PICK;
   if (!pick) return { kind: "retry", log: "AI 상품 고르기 응답 모양이 틀림 — 다음 실행에 다시" };
   // AI 가 맞는 후보가 없다고 해도 검색 1위 후보 (모든 글에 카드 — 금지 품목은 후보에서 이미 빠짐)
   const product = candidates[pick.index ?? 0];

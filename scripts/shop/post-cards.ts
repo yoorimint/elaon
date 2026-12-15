@@ -28,6 +28,7 @@ import {
   cardImagePath,
   isMissingTableError,
   pickCardForPost,
+  parseForcedKeywords,
   pickTargets,
   toCardWebp,
   type PickDeps,
@@ -95,8 +96,13 @@ async function main() {
       .range(from, to),
   );
   if (posts.error) throw new Error(`글 목록 읽기 실패: ${posts.error.message}`);
-  const targets = pickTargets(posts.rows, new Set(done.rows.map((r) => r.slug)), POST_CARDS_PER_RUN);
-  console.log(`공개 생활정보 글 ${posts.rows.length}편 · 표에 있는 글 ${done.rows.length}편 · 이번에 볼 글 ${targets.length}편 (한 번에 최대 ${POST_CARDS_PER_RUN}편)`);
+  // 사장님 지정 검색어 글 먼저 (표에 줄이 있어도 다시), 남은 자리에 아직 안 본 글
+  const forced = parseForcedKeywords(process.env.POST_CARD_FORCE);
+  const published = new Set(posts.rows.map((r) => r.slug));
+  const forcedTargets = [...forced.keys()].filter((slug) => published.has(slug)).slice(0, POST_CARDS_PER_RUN).map((slug) => ({ slug }));
+  const skip = new Set([...done.rows.map((r) => r.slug), ...forcedTargets.map((t) => t.slug)]);
+  const targets = [...forcedTargets, ...pickTargets(posts.rows, skip, POST_CARDS_PER_RUN - forcedTargets.length)];
+  console.log(`공개 생활정보 글 ${posts.rows.length}편 · 표에 있는 글 ${done.rows.length}편 · 이번에 볼 글 ${targets.length}편 (지정 ${forcedTargets.length}편, 한 번에 최대 ${POST_CARDS_PER_RUN}편)`);
   if (!targets.length) return;
 
   const secrets = await loadSecrets();
@@ -139,7 +145,7 @@ async function main() {
       console.log(`${where}: 건너뜀 — 노션 글 모양이 아님`);
       continue;
     }
-    const out = await pickCardForPost(post, deps);
+    const out = await pickCardForPost(post, deps, forced.get(t.slug) ?? null);
     if (out.kind === "card" || out.kind === "none") {
       await save(sb, out.save);
       count[out.kind]++;

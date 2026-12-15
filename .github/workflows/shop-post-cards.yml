@@ -39,4 +39,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: npx tsx --tsconfig tsconfig.json scripts/shop/post-cards.ts
+        # 작업 브랜치 push 때만 요청 파일의 "지정: 글주소 = 검색어" 줄을 넘긴다 (매시 예약 실행이 같은 글을 계속 다시 고르지 않게)
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then export POST_CARD_FORCE="$(cat .github/post-cards-request)"; fi
+          npx tsx --tsconfig tsconfig.json scripts/shop/post-cards.ts

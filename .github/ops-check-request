@@ -1,2 +1,2 @@
 # 이 파일을 바꿔 작업 브랜치(ccr-*)에 push 하면 .github/workflows/ops-check.yml 이 1회 실행된다 (읽기 전용 운영 점검)
-check: 48 — 파트너스 추적 코드 확인 (검색 캐시 재사용)
+check: 49 — AI 키 점검 (Gemini·Claude)

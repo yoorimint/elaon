@@ -278,6 +278,15 @@ jobs:
           python3 -c 'import json,sys; d=json.load(open("/tmp/one.json")); s=(d if sys.argv[1]=="shop" else d.get(sys.argv[1])) or {}; print({k:v for k,v in s.items() if k!="items"}); [print("-", i.get("action"), i.get("title"), i.get("slug")) for i in (s.get("items") or [])]' "$SECTION"
 
       # 하단 순환 바 노출·클릭 집계 보기 (supabase/site-bar-stats.sql) — 커밋 메시지에 '배너집계'. 숫자만 찍는다
+      # AI 키 점검 (글 맞춤 상품 카드 등 자동 작업용) — 커밋 메시지에 '키점검'. 읽기 전용: 짧은 질문 한 번씩, 결과 저장 안 함 (scripts/ops/ai-key-check.ts)
+      - name: AI 키 점검
+        if: contains(github.event.head_commit.message, '키점검')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/ai-key-check.ts
+
       - name: 하단 배너 집계
         if: contains(github.event.head_commit.message, '배너집계')
         env:

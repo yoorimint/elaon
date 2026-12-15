@@ -29,6 +29,7 @@ import {
   NONE_POLICY_SINCE,
   NONE_RETRY_DAYS,
   noneDueForRetry,
+  forcedTodo,
   parseForcedKeywords,
   pickCardForPost,
   pickTargets,
@@ -324,6 +325,29 @@ async function main() {
     assert.equal(banned.calls.search.length, 0);
   });
 
+  await test("지정 검색어가 있으면 AI 상품 고르기가 막혀도(호출 실패·응답 모양 틀림) 검색 1위로 카드 — Gemini 혼잡 때 멈추지 않게", async () => {
+    const failingAi: PickDeps = { ...fakeDeps().deps, ask: async () => Promise.reject(new Error("503 혼잡")) };
+    const out = await pickCardForPost(mousePost, failingAi, "가죽 마우스패드");
+    assert.equal(out.kind, "card");
+    if (out.kind === "card") assert.equal(out.save.product_id, 111);
+    assert.equal((await pickCardForPost(mousePost, fakeDeps({ pick: "모름" }).deps, "가죽 마우스패드")).kind, "card");
+    // 지정이 없으면 그대로 다음 실행에 다시
+    assert.equal((await pickCardForPost(mousePost, failingAi)).kind, "retry");
+  });
+
+  await test("지정 글 고르기: 공개 글만, 같은 검색어로 이미 카드가 있으면 건너뜀(매시간 되풀이 방지), 검색어를 바꾸거나 카드 없음이면 다시, 최대 4편", () => {
+    const forced = new Map([["a", "전기장판"], ["b", "수건"], ["c", "쌀통"], ["d", "구연산"], ["e", "귤"], ["f", "패딩 세제"], ["z", "숨긴 글"]]);
+    const published = new Set(["a", "b", "c", "d", "e", "f"]);
+    const rows = [
+      { slug: "a", status: "card", keyword: "전기장판" },
+      { slug: "b", status: "card", keyword: "수건 걸이" },
+      { slug: "c", status: "none", keyword: "쌀통" },
+    ];
+    assert.deepEqual(forcedTodo(forced, published, rows), ["b", "c", "d", "e"]);
+    assert.deepEqual(forcedTodo(forced, published, rows, 10), ["b", "c", "d", "e", "f"]);
+    assert.deepEqual(forcedTodo(new Map(), published, rows), []);
+  });
+
   await test("글 하나 고르기: 저장하지 않는 경우 — 쿠팡 한도 초과는 멈춤, 실패는 다시, 링크 검사 실패는 오류", async () => {
     const limited = new CoupangApiError("rate_limited", "한도");
     assert.equal((await pickCardForPost(mousePost, fakeDeps({ products: limited }).deps)).kind, "stop");
@@ -404,6 +428,13 @@ async function main() {
     assert.deepEqual([slug, section, status, pid], ["20261202-a6c6bd", "info", "card", "1758732885"]);
     assert.deepEqual(toContextCard({ product_id: Number(pid), name, image_url: image, href })?.href, "https://link.coupang.com/a/juvwJ7v5Nc");
     assert.ok(existsSync(join(root, "public", image)), image);
+  });
+
+  await test("관리자 ⚙️ 설정에 Gemini 키 칸이 보인다 (카드 고르기에 씀 — 한도 초과 때 사장님이 직접 바꿈)", () => {
+    const page = read("src", "app", "admin", "shop", "page.tsx");
+    const only = /only=\{\[([^\]]*)\]\}/.exec(page)?.[1] ?? "";
+    assert.ok(only.includes('"gemini"'), "설정 탭 only 목록에 gemini");
+    assert.match(read("src", "lib", "shop-config.ts"), /새 프로젝트/, "한도 초과 때 새 프로젝트에서 만들라는 안내");
   });
 
   await test("실행 워크플로: 매시 41분·수동·작업 브랜치 점검 파일, 겹치지 않게, 읽기 권한만, 실행 스크립트·테스트 목록", () => {

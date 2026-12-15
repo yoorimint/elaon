@@ -196,11 +196,11 @@ function SettingsTab({ config, onSaved }: { config: ShopConfig | null; onSaved: 
 
   return (
     <div className="space-y-6">
-      {/* 쿠팡·노션만 보여 줌 (다른 키는 화면에서만 숨김 — 저장된 값은 지우지 않음) */}
+      {/* 쿠팡·노션·Gemini 만 보여 줌 (다른 키는 화면에서만 숨김 — 저장된 값은 지우지 않음). Gemini: 생활글 상품 카드 고르기 (2026-12-16 다시 보이게) */}
       <ShopApiKeys
         check={config?.key_check ?? {}}
         checkedAt={config?.key_check_at ?? null}
-        only={["coupang", "notion"]}
+        only={["coupang", "notion", "gemini"]}
         onSaved={() => {
           setKeysSaved((k) => k + 1);
           void onSaved();

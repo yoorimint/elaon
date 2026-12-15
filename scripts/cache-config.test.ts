@@ -268,9 +268,9 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     assert.ok(/127\.0\.0\.1:3100\/api\/shop\/notion-sync/.test(sh), "서버 안 주소로 부르지 않음");
     assert.ok(/curl[^\n]*-K -/.test(sh), "비밀값을 명령줄 인자로 넘김 (ps 로 보임)");
     const deploy = read(join(ROOT, ".github", "workflows", "deploy.yml"));
-    assert.ok(deploy.includes("cp scripts/server/notion-cron.sh deploy/ops/"), "배포 묶음에 스크립트 안 넣음");
+    assert.ok(/cp scripts\/server\/notion-cron\.sh [^\n]*deploy\/ops\//.test(deploy), "배포 묶음에 스크립트 안 넣음");
     assert.ok(deploy.includes('echo "NOTION_CRON_SECRET=${CRON_SECRET}"'), ".env 에 NOTION_CRON_SECRET 안 적음");
-    assert.ok(/grep -v 'eloan-notion-cron'.*\| crontab -/.test(deploy), "crontab 을 한 줄로 유지하며 설치하지 않음");
+    assert.ok(/grep -v (-e )?'eloan-notion-cron'.*\| crontab -/.test(deploy), "crontab 을 한 줄로 유지하며 설치하지 않음");
     assert.ok(/'2 \* \* \* \* \$DEPLOY_DIR\/ops\/notion-cron\.sh # eloan-notion-cron'/.test(deploy), "매시 2분 예약 줄 없음");
   });
 

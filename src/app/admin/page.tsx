@@ -25,7 +25,7 @@ import {
   type VisitTrendRow,
 } from "@/lib/site-stats";
 import { getPostViewStats, sectionLabel, todayRows, type PostViewRow } from "@/lib/post-view-stats";
-import { BAR_SLOTS, INLINE_BANNER_STAT_SLOT } from "@/lib/ads-config";
+import { BAR_SLOTS, CONTEXT_CARD_STAT_SLOT, INLINE_BANNER_STAT_SLOT } from "@/lib/ads-config";
 import { clickRateText, type BarCount, type BarStatRow } from "@/lib/bar-rotation";
 import { getBarStats } from "@/lib/bar-stats-client";
 
@@ -88,7 +88,7 @@ export default function AdminDashboardPage() {
       }));
       // 하단 순환 바 클릭률도 따로 (SQL 실행 전이면 안내만)
       setBarStatsError(null);
-      setBarStats(await getBarStats([...BAR_SLOTS, INLINE_BANNER_STAT_SLOT]).catch((e) => {
+      setBarStats(await getBarStats([...BAR_SLOTS, INLINE_BANNER_STAT_SLOT, CONTEXT_CARD_STAT_SLOT]).catch((e) => {
         setBarStatsError(e instanceof Error ? e.message : String(e));
         return [];
       }));

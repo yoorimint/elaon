@@ -28,6 +28,7 @@ import {
   cardImagePath,
   isMissingTableError,
   pickCardForPost,
+  noneDueForRetry,
   parseForcedKeywords,
   pickTargets,
   toCardWebp,
@@ -81,7 +82,9 @@ async function main() {
   const { sb, key } = sbOf();
 
   // 표 확인 + 이미 본 글
-  const done = await allRows<{ slug: string }>((from, to) => sb.from(POST_CARDS_TABLE).select("slug").eq("section", SECTION).order("slug").range(from, to));
+  const done = await allRows<{ slug: string; status: string; picked_at: string }>((from, to) =>
+    sb.from(POST_CARDS_TABLE).select("slug,status,picked_at").eq("section", SECTION).order("slug").range(from, to),
+  );
   if (isMissingTableError(done.error)) {
     console.log("표 post_product_cards 가 없음 — supabase/post-product-cards.sql 을 먼저 실행해야 함 (Supabase SQL 편집기). 이번 실행은 아무것도 안 함");
     return;
@@ -100,9 +103,11 @@ async function main() {
   const forced = parseForcedKeywords(process.env.POST_CARD_FORCE);
   const published = new Set(posts.rows.map((r) => r.slug));
   const forcedTargets = [...forced.keys()].filter((slug) => published.has(slug)).slice(0, POST_CARDS_PER_RUN).map((slug) => ({ slug }));
-  const skip = new Set([...done.rows.map((r) => r.slug), ...forcedTargets.map((t) => t.slug)]);
+  // 이미 본 글은 건너뛰되, 카드 없음 줄 중 다시 볼 때가 된 것(noneDueForRetry)은 다시 고른다
+  const retry = done.rows.filter((r) => noneDueForRetry(r));
+  const skip = new Set([...done.rows.filter((r) => !noneDueForRetry(r)).map((r) => r.slug), ...forcedTargets.map((t) => t.slug)]);
   const targets = [...forcedTargets, ...pickTargets(posts.rows, skip, POST_CARDS_PER_RUN - forcedTargets.length)];
-  console.log(`공개 생활정보 글 ${posts.rows.length}편 · 표에 있는 글 ${done.rows.length}편 · 이번에 볼 글 ${targets.length}편 (지정 ${forcedTargets.length}편, 한 번에 최대 ${POST_CARDS_PER_RUN}편)`);
+  console.log(`공개 생활정보 글 ${posts.rows.length}편 · 표에 있는 글 ${done.rows.length}편 (카드 없음 재시도 대상 ${retry.length}편) · 이번에 볼 글 ${targets.length}편 (지정 ${forcedTargets.length}편, 한 번에 최대 ${POST_CARDS_PER_RUN}편)`);
   if (!targets.length) return;
 
   const secrets = await loadSecrets();

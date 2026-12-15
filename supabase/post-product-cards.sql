@@ -3,7 +3,7 @@
 --
 -- 글 하나(slug + 섹션)에 줄 하나.
 --   status 'card' : 카드를 보여 준다 (상품 번호·이름·사진·우리 파트너스 단축 링크)
---   status 'none' : 맞는 상품이 없어 카드를 안 넣는다 → 그 글은 쿠팡 다이나믹 배너 그대로. reason 에 이유 (다시 고르지 않음)
+--   status 'none' : 이번에 카드를 못 만들었다 → 그 글은 쿠팡 다이나믹 배너 그대로. reason 에 이유. 7일마다 자동으로 다시 고른다 (scripts/shop/post-cards-core.ts noneDueForRetry)
 -- 쓰기: GitHub Actions "shop post cards" (scripts/shop/post-cards.ts — service role) 만. 브라우저·관리자 화면에서는 쓸 수 없다.
 -- 읽기: 누구나, status 'card' 줄만 (글 화면이 anon 키로 읽음 — src/lib/post-cards-server.ts)
 -- 이 SQL 을 실행하기 전에는 사이트가 모든 글에 예전처럼 다이나믹 배너를 보여 주고, 스크립트는 아무것도 하지 않고 끝난다.

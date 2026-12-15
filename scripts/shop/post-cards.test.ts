@@ -22,11 +22,13 @@ import {
   checkPartnerLink,
   filterCandidates,
   isBannedProduct,
-  isExcludedTopic,
   isMissingTableError,
   keywordPrompt,
   parseKeywordAnswer,
   parsePickAnswer,
+  NONE_POLICY_SINCE,
+  NONE_RETRY_DAYS,
+  noneDueForRetry,
   parseForcedKeywords,
   pickCardForPost,
   pickTargets,
@@ -143,9 +145,7 @@ async function main() {
     assert.equal(parsePickAnswer("모름", 3), null);
   });
 
-  await test("금지 주제·품목: 금융·제도·의료 제목은 제외, 의약품·건기식·의료기기·주류·담배·성인용품·상품권 상품은 제외", () => {
-    for (const t of ["전세자금 대출 갈아타기", "연말정산 환급 많이 받는 법", "에너지 바우처 신청 방법", "실손보험 청구"]) assert.ok(isExcludedTopic(t), t);
-    for (const t of ["무선 마우스 커서가 튈 때 해결법", "겨울철 창문 결로 없애는 법", "전기장판 고르는 법"]) assert.ok(!isExcludedTopic(t), t);
+  await test("금지 품목: 의약품·건기식·의료기기·주류·담배·성인용품·상품권 상품은 제외 (글 주제로는 빼지 않음 — 2026-12-15 사장님 지시)", () => {
     for (const n of ["종근당 비타민C 1000", "락토핏 유산균 60포", "오므론 혈압계", "참이슬 소주 360ml", "전자 담배 기기", "신세계 상품권 5만원", "고려 홍삼정", "아큐브 콘택트 렌즈"]) {
       assert.ok(isBannedProduct(n), n);
     }
@@ -257,15 +257,26 @@ async function main() {
     assert.ok(toContextCard(out.save), "화면 검사도 통과");
   });
 
-  await test("글 하나 고르기: 카드 없음(none)으로 저장하는 경우 — 금지 주제 제목·AI 없음·금지 품목 검색어·후보 없음·AI -1·범위 밖", async () => {
+  await test("글 하나 고르기: 모든 글에 카드 — 금융 제목도 AI 검색어로 카드, AI 가 -1·범위 밖이면 검색 1위 후보", async () => {
     const finance = fakeDeps();
     const r1 = await pickCardForPost({ ...mousePost, title: "전세자금 대출 갈아타기" }, finance.deps);
-    assert.equal(r1.kind, "none");
-    assert.equal(finance.calls.ask.length, 0, "AI 도 부르지 않는다");
+    assert.equal(r1.kind, "card", "글 주제로 빼지 않는다");
+    assert.equal(finance.calls.ask.length, 2);
+    for (const pick of ['{"pick":-1,"why":"안 맞음"}', '{"pick":7,"why":"x"}']) {
+      const f = fakeDeps({ pick });
+      const r = await pickCardForPost(mousePost, f.deps);
+      assert.ok(r.kind === "card" && r.save.product_id === 111, pick);
+    }
+    // AI 질문 문구: 반드시 하나, 주제로 빼라는 규칙 없음, 품목 금지는 그대로
+    assert.match(finance.calls.ask[0], /모든 글에 반드시 하나를 정해/);
+    assert.ok(!/무조건 없음/.test(finance.calls.ask[0] + finance.calls.ask[1]));
+    assert.match(finance.calls.ask[0], /의약품·건강기능식품\(영양제\)·의료기기·주류·담배·성인용품·상품권은 절대 고르지 마/);
+  });
 
-    const noItem = fakeDeps({ keyword: '{"keyword":"","why":"세금 이야기"}' });
+  await test("글 하나 고르기: 그래도 카드 없음(none)이 되는 경우 — AI 가 빈 검색어·금지 품목 검색어·쓸 후보 없음 (자동 재시도 대상)", async () => {
+    const noItem = fakeDeps({ keyword: '{"keyword":"","why":"모름"}' });
     const r2 = await pickCardForPost(mousePost, noItem.deps);
-    assert.ok(r2.kind === "none" && r2.save.reason === "세금 이야기" && r2.save.keyword === null && r2.save.href === null);
+    assert.ok(r2.kind === "none" && r2.save.keyword === null && r2.save.href === null);
     assert.equal(noItem.calls.search.length, 0, "쿠팡 검색 안 함");
 
     const banned = fakeDeps({ keyword: '{"keyword":"멀티 비타민","why":"피로"}' });
@@ -276,13 +287,18 @@ async function main() {
     const r4 = await pickCardForPost(mousePost, empty.deps);
     assert.ok(r4.kind === "none" && r4.save.keyword === "가죽 마우스패드");
     assert.equal(empty.calls.ask.length, 1, "후보가 없으면 고르기 AI 는 안 부름");
+  });
 
-    for (const pick of ['{"pick":-1,"why":"안 맞음"}', '{"pick":7,"why":"x"}']) {
-      const f = fakeDeps({ pick });
-      const r = await pickCardForPost(mousePost, f.deps);
-      assert.equal(r.kind, "none", pick);
-      assert.equal(f.calls.deeplink.length, 0, "링크를 만들지 않는다");
-    }
+  await test("카드 없음 자동 재시도: 규칙 바꾸기 전 줄은 바로, 그 뒤 줄은 7일마다, 카드 줄은 다시 안 봄", () => {
+    const now = new Date("2026-12-20T00:00:00Z");
+    assert.equal(NONE_RETRY_DAYS, 7);
+    assert.ok(noneDueForRetry({ status: "none", picked_at: "2026-12-15T03:00:00Z" }, now), "예전 규칙으로 카드 없음");
+    assert.ok(!noneDueForRetry({ status: "none", picked_at: "2026-12-16T00:00:00Z" }, now), "새 규칙 뒤 4일");
+    assert.ok(noneDueForRetry({ status: "none", picked_at: "2026-12-13T00:00:00Z" }, new Date("2026-12-20T00:00:00Z")));
+    assert.ok(noneDueForRetry({ status: "none", picked_at: "2026-12-16T00:00:00Z" }, new Date("2026-12-23T00:00:00Z")), "7일 지나면");
+    assert.ok(!noneDueForRetry({ status: "card", picked_at: "2026-01-01T00:00:00Z" }, now));
+    assert.ok(noneDueForRetry({ status: "none", picked_at: "이상한 값" }, now));
+    assert.ok(Date.parse(NONE_POLICY_SINCE) > Date.parse("2026-12-15T02:00:00Z"));
   });
 
   await test("사장님 지정 검색어: 요청 파일의 '지정: 글주소 = 검색어' 줄만, 모양 틀림·금지 품목·너무 긴 검색어는 버림", () => {
@@ -333,9 +349,10 @@ async function main() {
     }
   });
 
-  await test("AI 규칙 문구: 글을 읽는 사람의 문제를 직접 돕는 물건만, 금지 주제·품목", () => {
+  await test("AI 규칙 문구: 모든 글에 하나 (직접 돕는 물건 먼저, 없으면 같은 상황의 생활용품), 금지 품목", () => {
     const p = keywordPrompt("제목", "본문");
-    for (const w of ["직접", "금융", "세금", "정부 제도", "보험", "대출", "의료", "건강", "의약품", "건강기능식품", "의료기기", "주류", "담배", "성인용품", "상품권", "2~4단어"]) assert.ok(p.includes(w), w);
+    for (const w of ["반드시 하나", "직접 해결", "생활용품", "의약품", "건강기능식품", "의료기기", "주류", "담배", "성인용품", "상품권", "2~4단어"]) assert.ok(p.includes(w), w);
+    assert.ok(!p.includes("없음이면"), "빈 검색어를 권하지 않는다");
     assert.deepEqual(KEYWORD_SCHEMA.required, ["keyword", "why"]);
     assert.deepEqual(PICK_SCHEMA.required, ["pick", "why"]);
   });

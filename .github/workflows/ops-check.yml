@@ -295,6 +295,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/deeplink-tag-check.ts
 
+      # 표별 줄 수·크기 추정 (DB 무료 한도 0.5GB 를 무엇이 차지하는지) — 커밋 메시지에 '표크기'. 읽기 전용 (scripts/ops/table-sizes.ts)
+      - name: 표별 크기
+        if: contains(github.event.head_commit.message, '표크기')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/table-sizes.ts
+
       - name: 하단 배너 집계
         if: contains(github.event.head_commit.message, '배너집계')
         env:

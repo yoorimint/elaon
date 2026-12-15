@@ -1,5 +1,7 @@
 -- eloan backtest 초기 스키마
 -- Supabase Dashboard → SQL Editor → New query 에 붙여넣고 Run
+-- ⚠️ 2026-12-15: 백테스트 공유(shared_backtests·increment_view)는 지웠다 (supabase/drop-shared-backtests.sql).
+--    이 파일을 다시 실행하면 빈 표가 다시 생기니 다시 실행하지 않는다.
 
 -- ===== 백테스트 결과 공유 =====
 create table if not exists public.shared_backtests (

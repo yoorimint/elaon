@@ -1,0 +1,357 @@
+// 글 맞춤 상품 카드 고르기 — 순수 부분 (네트워크·DB 없음. 외부 호출은 PickDeps 로 받는다 — 테스트: scripts/shop/post-cards.test.ts).
+// 실행(쿠팡·AI·Supabase 연결)은 scripts/shop/post-cards.ts, 화면은 src/components/ContextProductCard.tsx.
+//
+// 글 하나 고르는 순서 (pickCardForPost)
+//  1) 제목이 금융·세금·정부 제도·보험·대출·의료·건강 주제면 AI 를 부르지 않고 'none'
+//  2) AI 에 제목 + 본문 앞부분을 주고 쿠팡 검색어 (없으면 'none' — 그 글은 다이나믹 배너, 다시 보지 않음)
+//  3) 쿠팡 검색 → 후보 거르기(금지 품목·사진·상품번호 없는 것) → AI 가 후보 중 하나 (없으면 'none')
+//  4) 딥링크 API 로 우리 파트너스 단축 링크 — 추적 코드·링크 모양이 다르면 저장하지 않고 오류 ('error')
+//  5) 상품 사진을 600×600 흰 바탕 webp 로 바꿔 저장소에 올림 → 'card'
+//  쿠팡 한도 초과는 'stop'(이번 실행 멈춤), 그 밖의 네트워크·AI 실패는 'retry'(저장하지 않고 다음 실행에 다시)
+
+import sharp from "sharp";
+import { COUPANG_TRACKING_CODE } from "@/lib/ads-config";
+import { CoupangApiError, SEARCH_LIMIT_MAX, priceText, productUrlOf, type CoupangDeeplink, type CoupangProduct } from "@/lib/coupang-api-core";
+import { CARD_HREF_PATTERN, toContextCard, type PostCardStatus } from "@/lib/post-cards";
+import { flattenBlocks, type ShopManualBlock } from "@/lib/shop-post-types";
+
+// 한 번 실행에 볼 글 수: 쿠팡 검색 API 가 시간당 약 10회 (src/lib/coupang-api.ts 맨 위 주석). 글 하나에 검색 1회
+// — 사이트의 챗GPT 도구도 같은 키로 검색하므로 매시 실행이 한도의 절반을 넘지 않게
+export const POST_CARDS_PER_RUN = 4;
+export const CARD_SEARCH_LIMIT = SEARCH_LIMIT_MAX; // 검색 한 번에 받을 후보 수 (10)
+export const BODY_EXCERPT_CHARS = 1500; // AI 에 줄 본문 앞부분
+export const PICK_SUMMARY_CHARS = 600; // 상품 고르기 단계에 줄 본문 앞부분
+export const CARD_NAME_MAX = 40;
+export const KEYWORD_MAX_CHARS = 30;
+export const KEYWORD_MAX_WORDS = 5; // 요청은 2~4단어, 한 단어 더는 봐준다
+export const CARD_IMAGE_SIZE = 600; // 화면 300 의 2배
+export const CARD_IMAGE_QUALITY = 80;
+export const CARD_IMAGE_BUCKET = "shop-images";
+const MAX_INPUT_PIXELS = 40_000_000;
+const REASON_MAX = 300;
+
+// ---------- 제외 규칙 ----------
+
+// 카드를 넣지 않는 글 주제 (제목으로 먼저 거른다 — AI 에게도 같은 규칙을 준다)
+export const EXCLUDED_TOPIC_PATTERN =
+  /대출|보험|세금|연말정산|종합소득세|청약|연금|적금|예금|주식|코인|지원금|보조금|바우처|건강검진|병원|질환|처방/;
+
+// 카드에 넣지 않는 상품 (의약품·건강기능식품·의료기기·주류·담배·성인용품·상품권). 검색어·상품명 둘 다 거른다.
+// 다른 물건이 같이 걸리는 낱말(예: 와인잔)도 있지만, 금지 품목이 실리는 것보다 카드 하나 덜 쓰는 편이 낫다
+export const BANNED_PRODUCT_PATTERN = new RegExp(
+  [
+    // 의약품
+    "의약품", "의약외품", "진통제", "해열제", "감기약", "소화제", "연고", "물파스",
+    // 건강기능식품
+    "건강기능식품", "영양제", "비타민", "유산균", "프로바이오틱스", "오메가3", "루테인", "홍삼", "밀크씨슬", "콜라겐", "다이어트\\s*보조",
+    // 의료기기
+    "의료기기", "혈압계", "혈당", "체온계", "보청기", "콘택트\\s*렌즈", "컬러\\s*렌즈", "저주파",
+    // 주류
+    "주류", "소주", "맥주", "와인", "위스키", "막걸리", "보드카", "사케", "리큐르",
+    // 담배
+    "담배", "궐련", "니코틴",
+    // 성인용품
+    "성인용품", "콘돔", "러브젤",
+    // 상품권
+    "상품권", "기프트\\s*카드", "기프티콘", "모바일\\s*쿠폰",
+  ].join("|"),
+  "i",
+);
+
+export const isExcludedTopic = (title: string) => EXCLUDED_TOPIC_PATTERN.test(title);
+export const isBannedProduct = (text: string) => BANNED_PRODUCT_PATTERN.test(text);
+
+// ---------- 글 ----------
+
+// 블록에서 글자만 뽑는다 (문단·소제목·목록·표·박스 속까지, 글 순서대로). 사진·구매 버튼은 뺀다
+export function postExcerpt(blocks: ShopManualBlock[], max = BODY_EXCERPT_CHARS): string {
+  const lines = flattenBlocks(blocks).flatMap((b) => {
+    switch (b.type) {
+      case "paragraph":
+      case "heading":
+        return [b.text];
+      case "list":
+        return b.items.map((x) => `- ${x}`);
+      case "table":
+        return [b.head, ...b.rows].map((r) => r.join(" | "));
+      default:
+        return [];
+    }
+  });
+  const text = lines
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+  return text.length <= max ? text : text.slice(0, max).trimEnd();
+}
+
+// 이번 실행에 볼 글: 아직 표에 줄이 없는 글, 최신 글 먼저 (posts 는 최신순으로 받는다)
+export function pickTargets<T extends { slug: string }>(posts: readonly T[], done: ReadonlySet<string>, max = POST_CARDS_PER_RUN): T[] {
+  return posts.filter((p) => !done.has(p.slug)).slice(0, max);
+}
+
+// ---------- AI ----------
+
+export const KEYWORD_SCHEMA = {
+  type: "object",
+  properties: {
+    keyword: { type: "string", description: "쿠팡 검색어 2~4단어 (브랜드·모델명 없이). 맞는 물건이 없으면 빈 문자열" },
+    why: { type: "string", description: "그 물건이 글의 어떤 문제를 돕는지, 또는 없는 이유 한 문장" },
+  },
+  required: ["keyword", "why"],
+} as const;
+
+export const PICK_SCHEMA = {
+  type: "object",
+  properties: {
+    pick: { type: "integer", description: "가장 맞는 후보 번호. 맞는 후보가 없으면 -1" },
+    why: { type: "string", description: "고른 이유 또는 없는 이유 한 문장" },
+  },
+  required: ["pick", "why"],
+} as const;
+
+const TOPIC_RULES = `- 글 주제가 금융·세금·정부 제도·지원금·보험·대출·의료·건강이면 무조건 없음.
+- 의약품·건강기능식품(영양제)·의료기기·주류·담배·성인용품·상품권은 절대 고르지 마. 그런 물건밖에 없으면 없음.`;
+
+export function keywordPrompt(title: string, excerpt: string): string {
+  return `너는 생활정보 글 옆에 붙일 쿠팡 상품 1개를 정하는 편집자야.
+이 글을 읽는 사람이 겪는 문제를 직접 해결하거나, 글에서 하라고 한 일을 하는 데 바로 쓰이는 물건이 있을 때만 그 물건의 쿠팡 검색어를 정해.
+규칙:
+- 검색어는 2~4단어의 일반 상품 이름 (브랜드·모델명 없이). 예: "가죽 마우스패드", "창문 단열 뽁뽁이"
+- 글 내용과 직접 관련된 물건만. 억지로 연결하지 마. 애매하면 없음.
+${TOPIC_RULES}
+- 없음이면 keyword 는 빈 문자열("").
+- why 에는 그 물건이 글의 어떤 문제를 돕는지 한 문장 (없음이면 없는 이유 한 문장).
+
+[제목] ${title}
+[본문 앞부분]
+${excerpt}`;
+}
+
+export function pickPrompt(o: { title: string; summary: string; keyword: string; why: string; candidates: CoupangProduct[] }): string {
+  return `아래 생활정보 글 옆에 붙일 쿠팡 상품을 후보 중에서 하나 골라.
+글을 읽는 사람의 문제를 가장 직접 돕는 상품의 번호를 pick 에 적어. 맞는 후보가 없으면 -1.
+상품명에 적힌 것만 보고 판단해. 검색어와 다른 종류의 물건·세트 구성이 이상한 상품·글과 상관없는 상품은 고르지 마.
+${TOPIC_RULES}
+
+[제목] ${o.title}
+[이 물건이 필요한 이유] ${o.why}
+[검색어] ${o.keyword}
+[글 앞부분]
+${o.summary}
+
+[후보]
+${candidateLines(o.candidates).join("\n")}`;
+}
+
+// 후보 줄 (번호는 1부터): 번호. 이름 · 가격 · 로켓배송
+export function candidateLines(candidates: readonly CoupangProduct[]): string[] {
+  return candidates.map((p, i) => [`${i + 1}. ${p.name}`, priceText(p.price) ?? "가격 모름", ...(p.isRocket ? ["로켓배송"] : [])].join(" · "));
+}
+
+// AI 응답에서 JSON 객체 하나 (코드 울타리·앞뒤 말이 붙어 와도). 못 읽으면 null
+export function parseJsonObject(text: string): Record<string, unknown> | null {
+  const s = text.replace(/```(?:json)?/gi, "");
+  const start = s.indexOf("{");
+  const end = s.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const v = JSON.parse(s.slice(start, end + 1)) as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const reasonText = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, REASON_MAX) : "");
+
+// 검색어 응답 → { keyword(없음이면 null), why }. 모양이 틀리면 null (AI 실패 — 저장하지 않고 다음 실행에 다시)
+export function parseKeywordAnswer(text: string): { keyword: string | null; why: string } | null {
+  const o = parseJsonObject(text);
+  if (!o || !("keyword" in o)) return null;
+  const why = reasonText(o.why);
+  if (o.keyword === null) return { keyword: null, why };
+  if (typeof o.keyword !== "string") return null;
+  const keyword = o.keyword.replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim();
+  if (!keyword || /^(null|none|없음)$/i.test(keyword)) return { keyword: null, why };
+  if (keyword.length > KEYWORD_MAX_CHARS || keyword.split(" ").length > KEYWORD_MAX_WORDS) return null;
+  return { keyword, why };
+}
+
+// 상품 고르기 응답 → { index(0부터, 없음이면 null), why }. 범위 밖·정수 아닌 번호는 없음(-1) 취급. 모양이 틀리면 null (AI 실패)
+export function parsePickAnswer(text: string, count: number): { index: number | null; why: string } | null {
+  const o = parseJsonObject(text);
+  if (!o) return null;
+  const raw = o.pick;
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  if (Number.isNaN(n)) return null;
+  const why = reasonText(o.why);
+  return Number.isInteger(n) && n >= 1 && n <= count ? { index: n - 1, why } : { index: null, why };
+}
+
+// ---------- 쿠팡 ----------
+
+// 카드 후보: 상품번호(숫자 15자리까지 — 표의 bigint·화면 숫자로 정확히 담기게)·사진이 있고 금지 품목이 아닌 것 (검색 순서 그대로)
+export function filterCandidates(products: readonly CoupangProduct[]): CoupangProduct[] {
+  return products.filter((p) => /^\d{1,15}$/.test(p.productId) && !!p.image && !isBannedProduct(p.name)).slice(0, CARD_SEARCH_LIMIT);
+}
+
+// 딥링크 응답 검사 (사장님 요구: 다른 계정 링크·일반 링크는 절대 저장하지 않는다)
+//  - shortenUrl 이 우리 단축 링크 모양(link.coupang.com/a/…)
+//  - landingUrl 의 lptag 가 우리 추적 코드
+export function checkPartnerLink(
+  link: Pick<CoupangDeeplink, "shortenUrl" | "landingUrl"> | null | undefined,
+  trackingCode = COUPANG_TRACKING_CODE,
+): { ok: true; href: string } | { ok: false; reason: string } {
+  if (!link) return { ok: false, reason: "딥링크 응답에 이 상품 링크가 없음" };
+  const href = link.shortenUrl.trim();
+  if (!CARD_HREF_PATTERN.test(href)) return { ok: false, reason: "단축 링크가 link.coupang.com/a/ 모양이 아님" };
+  let tag: string | null = null;
+  try {
+    tag = link.landingUrl ? new URL(link.landingUrl).searchParams.get("lptag") : null;
+  } catch {
+    tag = null;
+  }
+  if (tag !== trackingCode) return { ok: false, reason: `추적 코드가 우리 코드(${trackingCode})가 아님 (${tag ? `받은 코드 ${tag.slice(0, 20)}` : "코드 없음"})` };
+  return { ok: true, href };
+}
+
+// 카드 이름: 쿠팡 상품명의 첫 쉼표 앞, 공백 정리, 40자까지 (효능·수식어를 지어 넣지 않는다)
+// 예: "그리디파머스 가죽 마우스 패드, 매트그레이, 1개" → "그리디파머스 가죽 마우스 패드"
+export function cardName(productName: string): string {
+  const head = productName.split(/[,，]/)[0].replace(/\s+/g, " ").trim();
+  return head.length <= CARD_NAME_MAX ? head : head.slice(0, CARD_NAME_MAX).trim();
+}
+
+// ---------- 사진 ----------
+
+// 저장소 경로 (파일 이름에 ad·banner 같은 낱말을 쓰지 않는다 — 광고 차단 필터)
+export function cardImagePath(productId: string): string {
+  if (!/^\d{1,20}$/.test(productId)) throw new Error("상품 번호가 숫자가 아님");
+  return `cards/${productId}.webp`;
+}
+
+// 상품 사진 → 600×600 흰 바탕(비율 유지, 남는 곳은 흰색) webp
+export async function toCardWebp(bytes: Uint8Array): Promise<Uint8Array> {
+  const out = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS })
+    .rotate()
+    .resize(CARD_IMAGE_SIZE, CARD_IMAGE_SIZE, { fit: "contain", background: "#ffffff" })
+    .flatten({ background: "#ffffff" })
+    .webp({ quality: CARD_IMAGE_QUALITY })
+    .toBuffer();
+  return new Uint8Array(out);
+}
+
+// ---------- 저장 ----------
+
+// 표가 아직 없음 (supabase/post-product-cards.sql 실행 전). PGRST205 = PostgREST 가 표를 못 찾음, 42P01 = 표 없음
+export function isMissingTableError(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "PGRST205" || error.code === "42P01") return true;
+  return /could not find the table|relation .* does not exist/i.test(error.message ?? "");
+}
+
+export type PostCardSave = {
+  slug: string;
+  section: string;
+  status: PostCardStatus;
+  keyword: string | null;
+  product_id: number | null;
+  name: string | null;
+  image_url: string | null;
+  href: string | null;
+  reason: string;
+};
+
+// ---------- 글 하나 고르기 ----------
+
+export type PickDeps = {
+  // AI 호출 → 응답 글자 (JSON). 실패는 던진다
+  ask(prompt: string, schema: Record<string, unknown>): Promise<string>;
+  search(keyword: string): Promise<CoupangProduct[]>;
+  // 일반 상품 주소 → 딥링크 (없으면 undefined)
+  deeplink(url: string): Promise<CoupangDeeplink | undefined>;
+  // 상품 사진 주소 → 저장소 공개 주소 (내려받기·변환·올리기)
+  storeImage(productId: string, imageUrl: string): Promise<string>;
+};
+
+export type PickPost = { slug: string; section: string; title: string; blocks: ShopManualBlock[] };
+
+// 결과
+//  card / none: 표에 저장
+//  retry: 저장하지 않고 다음 실행에 다시 (AI·네트워크·사진 실패)
+//  stop: 쿠팡 한도 초과 — 이번 실행은 여기서 멈춤
+//  error: 링크 검사 실패 — 저장하지 않고 오류로 남김 (실행을 실패로 표시)
+// log 는 공개 로그에 찍어도 되는 것만 (검색어·상품 번호·카드 이름·이유 종류 — 본문·AI 설명은 넣지 않는다)
+export type PickOutcome =
+  | { kind: "card" | "none"; save: PostCardSave; log: string }
+  | { kind: "retry" | "stop" | "error"; log: string };
+
+const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 160);
+
+export async function pickCardForPost(post: PickPost, deps: PickDeps): Promise<PickOutcome> {
+  const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
+  const none = (keyword: string | null, reason: string, log: string): PickOutcome => ({ kind: "none", save: { ...base, status: "none", keyword, reason }, log });
+
+  if (isExcludedTopic(post.title)) return none(null, "제목이 금융·제도·의료 주제라 카드 안 넣음", "카드 안 넣는 주제 (제목으로 판단)");
+
+  // 1) 검색어
+  let ans: ReturnType<typeof parseKeywordAnswer>;
+  try {
+    ans = parseKeywordAnswer(await deps.ask(keywordPrompt(post.title, postExcerpt(post.blocks)), KEYWORD_SCHEMA));
+  } catch (e) {
+    return { kind: "retry", log: `AI 검색어 실패 — 다음 실행에 다시 (${short(e)})` };
+  }
+  if (!ans) return { kind: "retry", log: "AI 검색어 응답 모양이 틀림 — 다음 실행에 다시" };
+  if (!ans.keyword) return none(null, ans.why || "AI: 맞는 물건 없음", "AI: 맞는 물건 없음");
+  const keyword = ans.keyword;
+  if (isBannedProduct(keyword)) return none(keyword, `금지 품목 검색어 (${ans.why})`.slice(0, REASON_MAX), `검색어 "${keyword}" 가 금지 품목`);
+
+  // 2) 쿠팡 검색 → 후보
+  let products: CoupangProduct[];
+  try {
+    products = await deps.search(keyword);
+  } catch (e) {
+    if (e instanceof CoupangApiError && e.code === "rate_limited") return { kind: "stop", log: `쿠팡 한도 초과 — 이번 실행은 여기서 멈춤 (${short(e)})` };
+    return { kind: "retry", log: `쿠팡 검색 실패 — 다음 실행에 다시 (${short(e)})` };
+  }
+  const candidates = filterCandidates(products);
+  if (!candidates.length) return none(keyword, "검색 결과에 쓸 수 있는 상품 없음", `검색어 "${keyword}" — 쓸 수 있는 후보 없음 (검색 ${products.length}개)`);
+
+  // 3) AI 가 후보 중 하나
+  let pick: ReturnType<typeof parsePickAnswer>;
+  try {
+    const summary = postExcerpt(post.blocks, PICK_SUMMARY_CHARS);
+    pick = parsePickAnswer(await deps.ask(pickPrompt({ title: post.title, summary, keyword, why: ans.why, candidates }), PICK_SCHEMA), candidates.length);
+  } catch (e) {
+    return { kind: "retry", log: `AI 상품 고르기 실패 — 다음 실행에 다시 (${short(e)})` };
+  }
+  if (!pick) return { kind: "retry", log: "AI 상품 고르기 응답 모양이 틀림 — 다음 실행에 다시" };
+  if (pick.index === null) return none(keyword, pick.why || "AI: 후보 중 맞는 상품 없음", `검색어 "${keyword}" — AI: 후보 ${candidates.length}개 중 맞는 상품 없음`);
+  const product = candidates[pick.index];
+
+  // 4) 우리 파트너스 단축 링크
+  let link: CoupangDeeplink | undefined;
+  try {
+    link = await deps.deeplink(productUrlOf(product.productId));
+  } catch (e) {
+    if (e instanceof CoupangApiError && e.code === "rate_limited") return { kind: "stop", log: `쿠팡 딥링크 한도 초과 — 이번 실행은 여기서 멈춤 (${short(e)})` };
+    return { kind: "retry", log: `쿠팡 딥링크 실패 — 다음 실행에 다시 (${short(e)})` };
+  }
+  const checked = checkPartnerLink(link);
+  if (!checked.ok) return { kind: "error", log: `상품 ${product.productId} 링크 검사 실패 — 저장 안 함: ${checked.reason}` };
+
+  // 5) 사진
+  let imageUrl: string;
+  try {
+    imageUrl = await deps.storeImage(product.productId, product.image ?? "");
+  } catch (e) {
+    return { kind: "retry", log: `상품 ${product.productId} 사진 저장 실패 — 다음 실행에 다시 (${short(e)})` };
+  }
+
+  const name = cardName(product.name);
+  const save: PostCardSave = { ...base, status: "card", keyword, product_id: Number(product.productId), name, image_url: imageUrl, href: checked.href, reason: pick.why };
+  // 화면이 쓰는 검사를 저장 전에도 한 번 (통과 못 하면 화면에 안 나오는 줄을 만들지 않게)
+  if (!toContextCard(save)) return { kind: "error", log: `상품 ${product.productId} 카드 값 검사 실패 — 저장 안 함` };
+  return { kind: "card", save, log: `검색어 "${keyword}" → 상품 ${product.productId} "${name}"` };
+}

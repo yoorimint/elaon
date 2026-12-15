@@ -1,0 +1,42 @@
+name: shop post cards
+
+# 글 맞춤 상품 카드 고르기 (scripts/shop/post-cards.ts): 공개된 생활정보 글 중 아직 카드를 고르지 않은 글을
+# 최신 글부터 한 번에 몇 편씩 (쿠팡 검색 API 시간당 한도 때문에 — scripts/shop/post-cards-core.ts POST_CARDS_PER_RUN).
+# 고른 카드는 표 post_product_cards (supabase/post-product-cards.sql — 실행 전에는 아무것도 안 하고 끝남).
+# - 예약: 매시 41분 (GitHub 예약 실행은 늦거나 빠질 수 있다 — 다음 실행이 남은 글을 이어서 본다)
+# - 수동 실행: Actions 화면에서 지금 1회
+# - 점검 실행: 작업 브랜치(ccr-*)에서 .github/post-cards-request 파일이 바뀌면 그 브랜치 코드로 1회
+# 쿠팡·AI 키는 관리자 화면에서 저장한 값(shop_secrets)을 읽는다. 로그는 공개 — 키·글 본문은 찍지 않는다.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+  push:
+    branches: ["ccr-*"]
+    paths: [".github/post-cards-request"]
+
+permissions:
+  contents: read
+
+# 실행이 겹치면 같은 글을 두 번 고르고 쿠팡 한도를 두 배로 쓰므로, 앞 실행이 끝날 때까지 기다린다
+concurrency:
+  group: shop-post-cards
+  cancel-in-progress: false
+
+jobs:
+  cards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Pick post cards
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/shop/post-cards.ts

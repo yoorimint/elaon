@@ -287,6 +287,14 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/ai-key-check.ts
 
+      # 파트너스 링크 추적 코드 점검 (글 맞춤 상품 카드 작업과 같은 검사) — 커밋 메시지에 '링크점검'. 딥링크 1회, 저장 안 함 (scripts/ops/deeplink-tag-check.ts)
+      - name: 파트너스 링크 추적 코드 점검
+        if: contains(github.event.head_commit.message, '링크점검')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/deeplink-tag-check.ts
+
       - name: 하단 배너 집계
         if: contains(github.event.head_commit.message, '배너집계')
         env:

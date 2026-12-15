@@ -4,6 +4,7 @@
 //  - 본문: 쇼핑 노션 글과 같은 ShopManualArticle (머리 경로·고지 문구 규칙은 섹션마다 — 그 파일 LOOK)
 //  - 다른 섹션 글의 slug 로 열면 404 (테이블을 같이 써서 slug 가 같은 공간 — src/lib/post-section.ts)
 //  - 초안·없는 글: 쇼핑 글과 같은 방식 (브라우저가 초안을 불러오고, 없으면 "찾을 수 없음" — 목록·사이트맵에 없고 noindex)
+//  - 글 안 쿠팡 배너(첫 문단 아래·중간·끝): showsInlineBanners(섹션, slug) 인 글만 — 지금은 시험 글 1편 (src/lib/ads-config.ts)
 //  - 하단 바: 사이트 공용 순환 바(SiteBottomBar — layout.tsx). 글 화면은 따로 띄우지 않는다.
 //    생활정보 글만 같은 카테고리 쇼핑 글 1편으로 가는 바(InfoShopGuideBar)를 쓸 수 있다 — 지금은 꺼 둠(INFO_GUIDE_BAR_ENABLED, 켜면 순환 바 대신).
 //    쇼핑 글이 바뀌면 revalidateSection("shop") 이 생활정보 글 화면도 새로 만들어 바를 다시 고른다.
@@ -15,7 +16,7 @@ import { InfoShopGuideBar } from "@/components/InfoShopGuideBar";
 import { ShopManualArticle } from "@/components/ShopManualArticle";
 import { ShopViewTracker } from "@/components/ShopViewTracker";
 import { ShopDraftPreview } from "@/app/shop/[slug]/ShopDraftPreview";
-import { INFO_GUIDE_BAR_ENABLED } from "@/lib/ads-config";
+import { INFO_GUIDE_BAR_ENABLED, showsInlineBanners } from "@/lib/ads-config";
 import { SECTION_META, sectionPostPath, type TaggedSection } from "@/lib/post-section";
 import { findShopGuideForInfo, lookupPublishedPost } from "@/lib/shop-posts-server";
 import { postCategory, postDescription, postImages } from "@/lib/shop-manual";
@@ -90,7 +91,7 @@ export default async function SectionPostPage({ slug, section }: { slug: string;
           ...(post.content.category ? { keywords: [post.content.category] } : {}),
         })}
       />
-      <ShopManualArticle post={post} />
+      <ShopManualArticle post={post} inlineBanners={showsInlineBanners(section, post.slug)} />
       {/* 조회수: 공개 글에서만 (초안 미리보기는 안 셈) — 쇼핑 글과 같은 기록기·같은 RPC (slug 로 셈, src/lib/shop-views.ts) */}
       <ShopViewTracker slug={post.slug} />
       <InfoShopGuideBar guide={guide} />

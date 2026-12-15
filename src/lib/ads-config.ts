@@ -5,16 +5,50 @@
 
 // 쿠팡 파트너스 다이나믹 배너 (파트너스 → 링크 생성 → 다이나믹 배너 에서 발급한 값).
 // 지금은 쿠팡 링크가 없는 쇼핑 글의 하단 바(ShopProductBottomBar → GenericBottomBar)에서만 쓴다
-export const COUPANG_BOTTOM_BANNER = {
+export const COUPANG_BOTTOM_BANNER: CoupangDynamicBanner = {
   id: 976950,
   trackingCode: "AF0866991",
   subId: null,
   template: "carousel",
   width: 320,
   height: 100,
-} as const;
+};
 
 export const COUPANG_SCRIPT_SRC = "https://ads-partners.coupang.com/g.js";
+
+// 쿠팡 다이나믹 배너 설정 모양 (파트너스에서 받은 코드의 new PartnersCoupang.G({...}) 안 값)
+export type CoupangDynamicBanner = {
+  id: number;
+  trackingCode: string;
+  subId?: string | null;
+  template: string;
+  width: number;
+  height: number;
+  tsource?: string;
+};
+
+// ===== 글 안 쿠팡 다이나믹 배너 (300×300) =====
+// 2026-12-15 사장님 지시: 글 첫 문단 아래·중간·끝에 하나씩. 자리마다 배너를 따로 받았다 —
+// 배너 속 클릭은 쿠팡 틀(iframe) 안이라 우리 사이트가 셀 수 없어서, 쿠팡 파트너스 리포트에서 배너(자리)별로 본다.
+// 노출은 우리가 센다(statId — 관리자 화면 "하단 배너 클릭률" 표의 '글 안 쿠팡 배너' 줄).
+export type InlineBannerPosition = "top" | "mid" | "end";
+const inlineBanner = (id: number): CoupangDynamicBanner => ({ id, trackingCode: "AF0866991", template: "carousel", width: 300, height: 300, tsource: "" });
+export const INLINE_COUPANG_BANNERS: Record<InlineBannerPosition, { statId: string; label: string; banner: CoupangDynamicBanner }> = {
+  top: { statId: "inline_top", label: "첫 문단 아래", banner: inlineBanner(1066688) },
+  mid: { statId: "inline_mid", label: "글 중간", banner: inlineBanner(1066689) },
+  end: { statId: "inline_end", label: "글 끝", banner: inlineBanner(1066690) },
+};
+// 관리자 집계 표에 이름을 붙이기 위한 묶음 (클릭은 쿠팡 리포트에서 — 여기 클릭 수는 늘 0)
+export const INLINE_BANNER_STAT_SLOT = {
+  id: "slot_inline",
+  label: "글 안 쿠팡 배너 (클릭은 쿠팡 리포트)",
+  bars: (Object.keys(INLINE_COUPANG_BANNERS) as InlineBannerPosition[]).map((k) => ({ id: INLINE_COUPANG_BANNERS[k].statId, label: INLINE_COUPANG_BANNERS[k].label })),
+} as const;
+// 시험 중: 이 글들에만 넣는다 (생활정보 "무선 마우스 커서 튐·끊김"). 효과를 보고 넓히려면 여기를 고친다
+export const INLINE_BANNER_TEST: { section: "info" | "blog"; slugs: readonly string[] } = { section: "info", slugs: ["20261202-a6c6bd"] };
+export function showsInlineBanners(section: string, slug: string): boolean {
+  return section === INLINE_BANNER_TEST.section && INLINE_BANNER_TEST.slugs.includes(slug);
+}
 
 // 쿠팡 배너가 광고 차단 등으로 안 뜰 때 대신 보여줄 자체 배너
 // (link.coupang.com 파트너스 링크라 클릭·구매 수수료는 정상 집계)

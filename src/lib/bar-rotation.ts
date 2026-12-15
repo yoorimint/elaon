@@ -48,7 +48,7 @@ export type BarStatRecord = { bar_id: string; stat_day: string; shows: number | 
 export type BarCount = { shows: number; clicks: number };
 /** kind: slot = 배너 여러 개인 자리의 합계 줄, bar = 배너 한 줄(sub 면 자리 아래 들여쓰기), old = 지금은 안 쓰는 예전 배너 */
 export type BarStatRow = { id: string; label: string; kind: "slot" | "bar" | "old"; sub: boolean; today: BarCount; week: BarCount; month: BarCount };
-type SlotLike = { id: string; label: string; bars: readonly { id: string; label: string }[] };
+export type SlotLike = { id: string; label: string; bars: readonly { id: string; label: string }[] };
 
 const DAY_MS = 86_400_000;
 const dayBefore = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);

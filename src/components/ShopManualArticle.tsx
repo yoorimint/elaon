@@ -15,7 +15,9 @@
 //    쿠팡 파트너스 고지·가격 안내 문구는 쿠팡 링크가 있는 글에만 (쇼핑 글은 예전처럼 언제나)
 
 import { ImageIcon } from "lucide-react";
+import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import { BuyButton, Paragraphs, PostHeader, RelatedPosts } from "@/components/ShopPostParts";
+import { inlineBannerPlan } from "@/lib/inline-banner-plan";
 import { isPartnersLink } from "@/lib/coupang-link";
 import { SECTION_META, sectionOf, type PostSection } from "@/lib/post-section";
 import { hasCoupangLink } from "@/lib/shop-manual";
@@ -103,10 +105,13 @@ export function ShopManualArticle({
   preview = false,
   related = [],
   imageSlot,
+  inlineBanners = false,
 }: {
   post: ManualShopPost;
   preview?: boolean;
   related?: RelatedPost[];
+  // 글 안 쿠팡 배너(첫 문단 아래·중간·끝)를 넣을지 — 글 화면(SectionPostPage)이 showsInlineBanners 로 정한다
+  inlineBanners?: boolean;
   // 관리자 편집기: 사진 자리를 눌러 올리는 칸을 대신 그린다
   imageSlot?: (block: ImageBlock) => React.ReactNode;
 }) {
@@ -125,7 +130,9 @@ export function ShopManualArticle({
         disclosure={sponsored}
       />
 
-      <div className="mt-8">{renderBlocks(blocks, { post, preview, imageSlot, inBox: false, colored: false })}</div>
+      <div className="mt-8">
+        {inlineBanners ? withInlineBanners(blocks, renderBlocks(blocks, { post, preview, imageSlot, inBox: false, colored: false })) : renderBlocks(blocks, { post, preview, imageSlot, inBox: false, colored: false })}
+      </div>
 
       {sponsored && (
         <p className="mt-12 text-[13px] leading-relaxed text-neutral-400">
@@ -135,6 +142,15 @@ export function ShopManualArticle({
       {look.related && <RelatedPosts related={related} />}
     </article>
   );
+}
+
+// 그려 둔 블록 사이에 글 안 쿠팡 배너를 끼운다 (자리 규칙: src/lib/inline-banner-plan.ts)
+function withInlineBanners(blocks: ShopManualBlock[], rendered: React.ReactNode[]): React.ReactNode[] {
+  const plan = inlineBannerPlan(blocks);
+  return rendered.flatMap((node, i) => {
+    const pos = plan.get(i);
+    return pos ? [node, <InlineCoupangBanner key={`inline-${pos}`} position={pos} />] : [node];
+  });
 }
 
 // 블록 목록 그리기 (박스 속은 같은 함수로 한 번 더)

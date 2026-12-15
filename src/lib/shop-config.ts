@@ -137,9 +137,9 @@ export const API_KEY_GROUPS: ApiKeyGroup[] = [
   },
   {
     id: "gemini",
-    label: "Gemini (글 작성 + 구글 검색)",
+    label: "Gemini (생활글 상품 카드 고르기 등 AI 작업)",
     required: true,
-    where: "Google AI Studio → Get API key",
+    where: "Google AI Studio(aistudio.google.com) → Get API key → Create API key. 한도 초과로 바꿀 때는 \"새 프로젝트\"에서 만들어야 함 (같은 프로젝트 키는 한도를 같이 씀)",
     fields: [{ name: "GEMINI_API_KEY", label: "API Key" }],
   },
   {

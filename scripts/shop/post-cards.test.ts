@@ -430,6 +430,13 @@ async function main() {
     assert.ok(existsSync(join(root, "public", image)), image);
   });
 
+  await test("관리자 ⚙️ 설정에 Gemini 키 칸이 보인다 (카드 고르기에 씀 — 한도 초과 때 사장님이 직접 바꿈)", () => {
+    const page = read("src", "app", "admin", "shop", "page.tsx");
+    const only = /only=\{\[([^\]]*)\]\}/.exec(page)?.[1] ?? "";
+    assert.ok(only.includes('"gemini"'), "설정 탭 only 목록에 gemini");
+    assert.match(read("src", "lib", "shop-config.ts"), /새 프로젝트/, "한도 초과 때 새 프로젝트에서 만들라는 안내");
+  });
+
   await test("실행 워크플로: 매시 41분·수동·작업 브랜치 점검 파일, 겹치지 않게, 읽기 권한만, 실행 스크립트·테스트 목록", () => {
     const wf = read(".github", "workflows", "shop-post-cards.yml");
     assert.match(wf, /schedule:\n\s+- cron: "41 \* \* \* \*"/);

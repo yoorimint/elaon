@@ -35,3 +35,8 @@ export function inlineBannerPlan(blocks: readonly BlockLike[]): Map<number, Inli
   plan.set(end, "end");
   return plan;
 }
+
+/** 주소모음 화면처럼 같은 모양 묶음이 여러 개일 때 가운데 배너를 넣을 묶음 번호 (그 묶음 "앞"). 2개 미만이면 null */
+export function middleSectionIndex(count: number): number | null {
+  return count >= 2 ? Math.floor(count / 2) : null;
+}

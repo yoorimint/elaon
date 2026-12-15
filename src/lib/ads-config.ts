@@ -44,11 +44,17 @@ export const INLINE_BANNER_STAT_SLOT = {
   label: "글 안 쿠팡 배너 (클릭은 쿠팡 리포트)",
   bars: (Object.keys(INLINE_COUPANG_BANNERS) as InlineBannerPosition[]).map((k) => ({ id: INLINE_COUPANG_BANNERS[k].statId, label: INLINE_COUPANG_BANNERS[k].label })),
 } as const;
-// 시험 중: 이 글들에만 넣는다 (생활정보 "무선 마우스 커서 튐·끊김"). 효과를 보고 넓히려면 여기를 고친다
-export const INLINE_BANNER_TEST: { section: "info" | "blog"; slugs: readonly string[] } = { section: "info", slugs: ["20261202-a6c6bd"] };
-export function showsInlineBanners(section: string, slug: string): boolean {
-  return section === INLINE_BANNER_TEST.section && INLINE_BANNER_TEST.slugs.includes(slug);
+// 넣는 곳 (2026-12-15 사장님 지시: 쇼핑 글만 빼고 전부) — 생활정보·블로그 글(SectionPostPage)과
+// 주소모음 화면(/picks/[slug] · /picks/[slug]/[hub] · /picks/checklist/[slug] · /picks/vs/[slug] — 각 화면에 자리를 직접 넣음).
+// 쇼핑 글은 상품 링크·상품 바가 따로 있어서 넣지 않는다.
+export const INLINE_BANNER_SECTIONS: readonly string[] = ["info", "blog"];
+export function showsInlineBanners(section: string): boolean {
+  return INLINE_BANNER_SECTIONS.includes(section);
 }
+
+// 사이트 하단 고정 순환 바(SiteBottomBar — 사주데이·유행템·책)를 띄울지. 2026-12-15 사장님 지시로 끔 (글 안 배너로 대신).
+// 다시 켜려면 true — 배너 목록(BAR_SLOTS)·집계 코드는 그대로 남아 있다
+export const SITE_BOTTOM_BAR_ENABLED = false;
 
 // 쿠팡 배너가 광고 차단 등으로 안 뜰 때 대신 보여줄 자체 배너
 // (link.coupang.com 파트너스 링크라 클릭·구매 수수료는 정상 집계)

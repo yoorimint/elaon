@@ -1,3 +1,4 @@
+import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import { ShopLatestLinks } from "@/components/ShopLatestLinks";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -118,6 +119,9 @@ export default function ComparisonDetailPage({
           ))}
         </section>
 
+        {/* 글 안 쿠팡 배너: 소개 뒤·비교 가운데·자주 묻는 질문 뒤 */}
+        <InlineCoupangBanner position="top" />
+
         <section className="mt-10 grid sm:grid-cols-2 gap-4">
           <SideCard side={c.a} tone="a" />
           <SideCard side={c.b} tone="b" />
@@ -173,6 +177,8 @@ export default function ComparisonDetailPage({
             </table>
           </div>
         </section>
+
+        <InlineCoupangBanner position="mid" />
 
         <section className="mt-12">
           <h2 className="text-xl font-extrabold mb-1 text-neutral-900 dark:text-neutral-100">
@@ -247,6 +253,8 @@ export default function ComparisonDetailPage({
             ))}
           </div>
         </section>
+
+        <InlineCoupangBanner position="end" />
 
         {(c.relatedPicks?.length || c.relatedChecklists?.length) && (
           <section className="mt-12">

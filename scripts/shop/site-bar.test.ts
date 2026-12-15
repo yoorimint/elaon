@@ -10,8 +10,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { BottomBarShell } from "@/components/CoupangBottomBanner";
-import { BAR_SLOTS, COUPANG_DISCLOSURE, INLINE_BANNER_STAT_SLOT, INLINE_COUPANG_BANNERS, ROTATING_BARS, showsInlineBanners } from "@/lib/ads-config";
-import { inlineBannerPlan } from "@/lib/inline-banner-plan";
+import { BAR_SLOTS, COUPANG_DISCLOSURE, INLINE_BANNER_STAT_SLOT, INLINE_COUPANG_BANNERS, ROTATING_BARS, SITE_BOTTOM_BAR_ENABLED, showsInlineBanners } from "@/lib/ads-config";
+import { inlineBannerPlan, middleSectionIndex } from "@/lib/inline-banner-plan";
 import { BAR_ID_PATTERN, BAR_TURN_LIMIT, aggregateBarStats, barAtTurn, clickRateText, nextBarTurn, shouldSendBarEvent } from "@/lib/bar-rotation";
 import { BOT_UA_PATTERN } from "@/lib/shop-views";
 
@@ -126,8 +126,9 @@ async function main() {
     }
   });
 
-  await test("화면: 레이아웃이 순환 바를 띄우고, 쿠팡 바는 고지 문구 틀·sponsored, 사주데이는 고지 없음", () => {
-    assert.match(read("src", "app", "layout.tsx"), /<SiteBottomBar \/>/);
+  await test("화면: 하단 순환 바는 꺼져 있고(2026-12-15 사장님 지시), 켜면 쿠팡 바는 고지 문구 틀·sponsored, 사주데이는 고지 없음", () => {
+    assert.equal(SITE_BOTTOM_BAR_ENABLED, false, "하단 고정 순환 바는 끔 — 글 안 배너로 대신");
+    assert.match(read("src", "app", "layout.tsx"), /\{SITE_BOTTOM_BAR_ENABLED && <SiteBottomBar \/>\}/);
     assert.ok(!read("src", "app", "layout.tsx").includes("CoupangBottomBanner"));
     const bar = read("src", "components", "SiteBottomBar.tsx");
     assert.match(bar, /if \(bar\.coupang\) return <BottomBarShell>\{link\}<\/BottomBarShell>;/);
@@ -221,9 +222,24 @@ async function main() {
       assert.ok(!ROTATING_BARS.some((b) => b.id === x.statId) && !BAR_SLOTS.some((s) => s.id === x.statId), x.statId);
     }
     assert.deepEqual(INLINE_BANNER_STAT_SLOT.bars.map((b) => b.id), ["inline_top", "inline_mid", "inline_end"]);
-    assert.ok(showsInlineBanners("info", "20261202-a6c6bd"), "시험 글 (무선 마우스 커서 튐)");
-    assert.ok(!showsInlineBanners("info", "20261202-24e425"), "다른 생활정보 글은 아직 없음");
-    assert.ok(!showsInlineBanners("blog", "20261202-a6c6bd"), "섹션이 다르면 없음");
+    // 2026-12-15 사장님 지시: 쇼핑 글만 빼고 전부
+    assert.ok(showsInlineBanners("info"), "생활정보 글 전부");
+    assert.ok(showsInlineBanners("blog"), "블로그 글 전부");
+    assert.ok(!showsInlineBanners("shop"), "쇼핑 글은 없음 (상품 링크·상품 바가 따로 있음)");
+  });
+
+  await test("글 안 배너: 주소모음 화면 4종류에 첫 배너·가운데·끝, 쇼핑 글 화면에는 없음", () => {
+    const has = (file: string, pos: string) => file.includes(`<InlineCoupangBanner position="${pos}" />`);
+    for (const f of [["picks", "[slug]", "page.tsx"], ["picks", "[slug]", "[hub]", "page.tsx"], ["picks", "checklist", "[slug]", "page.tsx"], ["picks", "vs", "[slug]", "page.tsx"]]) {
+      const src = read("src", "app", ...f);
+      for (const pos of ["top", "mid", "end"]) assert.ok(has(src, pos), `${f.join("/")} 에 ${pos} 배너`);
+    }
+    // 분류 화면 가운데 배너: 묶음 목록의 가운데 묶음 앞 (2개 미만이면 없음)
+    assert.equal(middleSectionIndex(0), null);
+    assert.equal(middleSectionIndex(1), null);
+    assert.equal(middleSectionIndex(2), 1);
+    assert.equal(middleSectionIndex(5), 2);
+    assert.ok(!/InlineCoupangBanner/.test(read("src", "app", "shop", "[slug]", "page.tsx")), "쇼핑 글 화면");
   });
 
   await test("글 안 배너 자리: 첫 문단 아래 · 가운데 소제목 앞 · 끝, 서로 3블록 이상 떨어짐, 짧은 글은 끝만", () => {
@@ -251,7 +267,7 @@ async function main() {
     }
   });
 
-  await test("글 안 배너 화면: 자리를 미리 잡고 고지 문구 없음, 화면 가까이 와서 불러옴, 글 화면이 시험 글에만 켬", () => {
+  await test("글 안 배너 화면: 자리를 미리 잡고 고지 문구 없음, 화면 가까이 와서 불러옴, 글 화면이 섹션 규칙으로 켬", () => {
     const comp = read("src", "components", "InlineCoupangBanner.tsx");
     // 고지 문구 없음 (2026-12-15 사장님 결정): 배너 아래에도, 이 배너 때문에 글 머리에도 붙이지 않는다
     assert.ok(!/COUPANG_DISCLOSURE/.test(comp), "배너 아래 고지 문구 없음");
@@ -263,7 +279,7 @@ async function main() {
     assert.ok(!/^import .*bar-stats-client/m.test(comp), "bar-stats-client 는 동적 import 로");
     assert.ok(!/className="[^"]*\b(ad|ads|banner)\b/i.test(comp), "광고 차단 필터에 걸리는 클래스 이름");
     const page = read("src", "components", "SectionPostPage.tsx");
-    assert.match(page, /<ShopManualArticle post=\{post\} inlineBanners=\{showsInlineBanners\(section, post\.slug\)\} \/>/);
+    assert.match(page, /<ShopManualArticle post=\{post\} inlineBanners=\{showsInlineBanners\(section\)\} \/>/);
     // 쇼핑 글 화면은 글 안 배너를 켜지 않는다 (상품 바가 따로 있음)
     assert.ok(!/inlineBanners/.test(read("src", "app", "shop", "[slug]", "page.tsx")));
   });

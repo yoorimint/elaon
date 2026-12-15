@@ -306,17 +306,11 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     assert.match(src, /alt=\{`\$\{product\.name\} 사진`\}/);
   });
 
-  // 2026-11-28: ads.txt 가 없어 404 였다 (애드센스 "ads.txt 없음" 경고·수익 감소). 레이아웃의 애드센스 게시자 번호와 같아야 한다
-  await test("ads.txt·애드센스 스크립트·확인 메타가 같은 게시자 번호로 처음 HTML 에 들어간다", () => {
-    const ads = read(join(ROOT, "public", "ads.txt"));
-    const pub = read(join(ROOT, "src", "lib", "ads-config.ts")).match(/ADSENSE_CLIENT = "ca-(pub-\d+)"/)?.[1];
-    assert.ok(pub, "ads-config 에 애드센스 번호 없음");
-    // 애드센스 확인 로봇은 처음 HTML 만 본다 — 스크립트는 next/script 가 아니라 head 의 <script>, 확인 메타도 있어야
+  // 2026-12-15: 애드센스 탈락 → 쿠팡 파트너스만. 광고 안 나오는 애드센스 스크립트가 모든 페이지를 느리게 하지 않게 흔적이 없어야 한다
+  await test("애드센스를 안 쓴다: 스크립트·확인 메타·ads.txt 없음", () => {
     const layout = read(join(ROOT, "src", "app", "layout.tsx"));
-    assert.ok(!/from "next\/script"/.test(layout), "애드센스를 next/script 로 넣으면 처음 HTML 에 안 나온다");
-    assert.match(layout, /<script\s+async\s+src=\{`https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=\$\{ADSENSE_CLIENT\}`\}/);
-    assert.match(layout, /"google-adsense-account": ADSENSE_CLIENT/);
-    assert.match(ads, new RegExp(`^google\\.com, ${pub}, DIRECT, f08c47fec0942fa0$`, "m"));
+    assert.ok(!/googlesyndication|adsbygoogle|google-adsense-account|ADSENSE_CLIENT/.test(layout), "layout 에 애드센스 흔적");
+    assert.ok(!existsSync(join(ROOT, "public", "ads.txt")), "public/ads.txt 가 남아 있음");
   });
 
   // 2026-11-30: 쇼핑·생활정보 목록에 페이지 나누기가 없었다 (최신 100편까지만 한 화면 — 그 뒤 글은 목록에서 사라짐)

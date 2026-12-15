@@ -278,6 +278,31 @@ jobs:
           python3 -c 'import json,sys; d=json.load(open("/tmp/one.json")); s=(d if sys.argv[1]=="shop" else d.get(sys.argv[1])) or {}; print({k:v for k,v in s.items() if k!="items"}); [print("-", i.get("action"), i.get("title"), i.get("slug")) for i in (s.get("items") or [])]' "$SECTION"
 
       # 하단 순환 바 노출·클릭 집계 보기 (supabase/site-bar-stats.sql) — 커밋 메시지에 '배너집계'. 숫자만 찍는다
+      # AI 키 점검 (글 맞춤 상품 카드 등 자동 작업용) — 커밋 메시지에 '키점검'. 읽기 전용: 짧은 질문 한 번씩, 결과 저장 안 함 (scripts/ops/ai-key-check.ts)
+      - name: AI 키 점검
+        if: contains(github.event.head_commit.message, '키점검')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/ai-key-check.ts
+
+      # 파트너스 링크 추적 코드 점검 (글 맞춤 상품 카드 작업과 같은 검사) — 커밋 메시지에 '링크점검'. 딥링크 1회, 저장 안 함 (scripts/ops/deeplink-tag-check.ts)
+      - name: 파트너스 링크 추적 코드 점검
+        if: contains(github.event.head_commit.message, '링크점검')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/deeplink-tag-check.ts
+
+      # 표별 줄 수·크기 추정 (DB 무료 한도 0.5GB 를 무엇이 차지하는지) — 커밋 메시지에 '표크기'. 읽기 전용 (scripts/ops/table-sizes.ts)
+      - name: 표별 크기
+        if: contains(github.event.head_commit.message, '표크기')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/table-sizes.ts
+
       - name: 하단 배너 집계
         if: contains(github.event.head_commit.message, '배너집계')
         env:
@@ -375,6 +400,9 @@ jobs:
                   print(f"[{kw}] 실패 {e.code}: {e.read().decode()[:200]}")
                   continue
               print(f"\n[{kw}] {d.get('notice', '').split('.')[0]} · 캐시 {d.get('cached')}")
+              # 이 키로 만든 링크가 어느 파트너스 계정 것인지 (추적 코드 lptag 만 — 링크를 열지 않는다)
+              tags = sorted({t for p in d.get("products") or [] for t in re.findall(r"lptag=(AF\d+)", p.get("url") or "")})
+              print(f"  추적 코드: {', '.join(tags) or '없음'}")
               for p in d.get("products") or []:
                   print(f"  {p.get('rank')}. {p.get('priceText') or '가격 없음'} · {'로켓' if p.get('isRocket') else '일반'} · {p.get('name')} · 상품 {p.get('productId')} · 이미지 {p.get('image')}")
           PY

@@ -115,7 +115,7 @@ export function ShopManualArticle({
   related?: RelatedPost[];
   // 글 안 쿠팡 배너(첫 문단 아래·중간·끝)를 넣을지 — 글 화면(SectionPostPage)이 showsInlineBanners 로 정한다
   inlineBanners?: boolean;
-  // 글 맞춤 상품 카드 — 있으면 "첫 문단 아래" 배너 대신 (src/lib/ads-config.ts contextCardFor)
+  // 글 맞춤 상품 카드 — 있으면 "첫 문단 아래" 배너 대신 (글 화면 SectionPostPage 가 표에서 읽어 넘긴다 — src/lib/post-cards-server.ts)
   topCard?: ContextCard | null;
   // 관리자 편집기: 사진 자리를 눌러 올리는 칸을 대신 그린다
   imageSlot?: (block: ImageBlock) => React.ReactNode;

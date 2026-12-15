@@ -10,7 +10,19 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { BottomBarShell } from "@/components/CoupangBottomBanner";
-import { BAR_SLOTS, CONTEXT_CARD_STAT_SLOT, CONTEXT_PRODUCT_CARDS, COUPANG_DISCLOSURE, INLINE_BANNER_STAT_SLOT, INLINE_COUPANG_BANNERS, ROTATING_BARS, SITE_BOTTOM_BAR_ENABLED, contextCardFor, showsInlineBanners } from "@/lib/ads-config";
+import {
+  BAR_SLOTS,
+  CONTEXT_CARD_STAT_ID,
+  CONTEXT_CARD_STAT_SLOT,
+  COUPANG_DISCLOSURE,
+  COUPANG_TRACKING_CODE,
+  INLINE_BANNER_STAT_SLOT,
+  INLINE_COUPANG_BANNERS,
+  ROTATING_BARS,
+  SITE_BOTTOM_BAR_ENABLED,
+  showsContextCard,
+  showsInlineBanners,
+} from "@/lib/ads-config";
 import { inlineBannerPlan, middleSectionIndex } from "@/lib/inline-banner-plan";
 import { BAR_ID_PATTERN, BAR_TURN_LIMIT, aggregateBarStats, barAtTurn, clickRateText, nextBarTurn, shouldSendBarEvent } from "@/lib/bar-rotation";
 import { BOT_UA_PATTERN } from "@/lib/shop-views";
@@ -217,7 +229,7 @@ async function main() {
     for (const x of all) {
       assert.equal(x.banner.width, 300);
       assert.equal(x.banner.height, 300);
-      assert.equal(x.banner.trackingCode, "AF0866991");
+      assert.equal(x.banner.trackingCode, COUPANG_TRACKING_CODE);
       assert.match(x.statId, BAR_ID_PATTERN);
       assert.ok(!ROTATING_BARS.some((b) => b.id === x.statId) && !BAR_SLOTS.some((s) => s.id === x.statId), x.statId);
     }
@@ -284,40 +296,49 @@ async function main() {
     assert.ok(!/inlineBanners/.test(read("src", "app", "shop", "[slug]", "page.tsx")));
   });
 
-  await test("글 맞춤 상품 카드: 정해진 글만 첫 문단 아래 배너 대신, 우리 링크·고지 문구·노출/클릭 집계 (2026-12-15 무선마우스 글 시험)", async () => {
-    const cards = Object.entries(CONTEXT_PRODUCT_CARDS);
-    assert.ok(cards.length >= 1);
-    const usedIds = new Set([...ROTATING_BARS.map((b) => b.id), ...Object.values(INLINE_COUPANG_BANNERS).map((b) => b.statId), ...BAR_SLOTS.map((s) => s.id)]);
-    for (const [key, c] of cards) {
-      assert.match(key, /^(info|blog)\/[a-z0-9-]+$/, `${key}: 섹션/글주소`);
-      assert.match(c.id, BAR_ID_PATTERN, `${key}: 집계 id 규칙`);
-      assert.ok(!usedIds.has(c.id), `${c.id}: 다른 배너 id 와 겹침`);
-      usedIds.add(c.id);
-      assert.match(c.href, /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9]+$/, `${key}: 쿠팡 파트너스 링크`);
-      assert.ok(c.productId > 0 && c.name.trim().length >= 4 && c.alt.trim().length >= 4, `${key}: 상품 번호·이름·대체 글`);
-      assert.ok(!/(최저가|1위|무조건|품절\s*임박)/.test(c.name), `${key}: 확인 안 된 단정 문구`);
-      assert.ok(!/\b(ad|ads|banner)\b/i.test(c.src), `${key}: 광고 차단 필터에 걸리는 파일 이름`);
-      const file = join(root, "public", c.src);
-      assert.ok(existsSync(file), `${c.src} 없음`);
-      const meta = await sharp(file).metadata();
-      assert.equal(meta.width, meta.height, `${c.src}: 정사각형`);
-      assert.ok((meta.width ?? 0) >= 600, `${c.src}: 화면 300 의 2배 이상`);
-    }
-    // 정해진 글만 — 같은 글주소라도 다른 섹션이면 없음
-    assert.equal(contextCardFor("info", "20261202-a6c6bd")?.id, "card_mouse_pad");
-    assert.equal(contextCardFor("blog", "20261202-a6c6bd"), null);
-    assert.equal(contextCardFor("info", "20261202-24e425"), null);
-    assert.deepEqual(CONTEXT_CARD_STAT_SLOT.bars.map((b) => b.id), cards.map(([, c]) => c.id));
+  // 2026-12-15 사장님 지시: 생활정보 글 전부의 첫 문단 아래 배너 → 글 맞춤 상품 카드 (표 post_product_cards — 고르는 일은 scripts/shop/post-cards.ts)
+  await test("글 맞춤 상품 카드: 생활정보 글만 표에서 읽어 첫 문단 아래 배너 대신, 공통 집계 id·우리 링크·고지 문구", async () => {
+    assert.equal(COUPANG_TRACKING_CODE, "AF0866991");
+    // 생활정보만 (블로그·쇼핑은 그대로)
+    assert.ok(showsContextCard("info"));
+    assert.ok(!showsContextCard("blog"), "블로그는 카드 없음");
+    assert.ok(!showsContextCard("shop"), "쇼핑은 카드 없음");
+    // 집계: 카드 전부 공통 id 하나 — 다른 배너 id 와 안 겹침
+    assert.equal(CONTEXT_CARD_STAT_ID, "inline_top_card");
+    assert.match(CONTEXT_CARD_STAT_ID, BAR_ID_PATTERN);
+    assert.deepEqual(CONTEXT_CARD_STAT_SLOT.bars, [{ id: "inline_top_card", label: "첫 문단 아래 상품 카드" }]);
+    const usedIds = [...ROTATING_BARS.map((b) => b.id), ...Object.values(INLINE_COUPANG_BANNERS).map((b) => b.statId), ...BAR_SLOTS.map((s) => s.id)];
+    assert.ok(!usedIds.includes(CONTEXT_CARD_STAT_ID));
     assert.match(read("src", "app", "admin", "page.tsx"), /CONTEXT_CARD_STAT_SLOT\]/, "관리자 표에 카드 줄");
-    // 화면: 첫 문단 아래 자리만 카드로, 가운데·끝은 쿠팡 배너 그대로
+    // 손으로 적은 맵은 없애고 표로 옮겼다
+    const ads = read("src", "lib", "ads-config.ts");
+    assert.ok(!/CONTEXT_PRODUCT_CARDS|contextCardFor/.test(ads), "ads-config 의 손으로 적은 카드 맵");
+    assert.equal((ads.match(/AF0866991/g) ?? []).length, 1, "추적 코드는 상수 하나로만");
+    // 시험 카드 사진 (표 시드 줄이 쓰는 파일)
+    const meta = await sharp(join(root, "public", "img", "card-mouse-pad.webp")).metadata();
+    assert.equal(meta.width, meta.height, "정사각형");
+    assert.ok((meta.width ?? 0) >= 600, "화면 300 의 2배 이상");
+    // 화면: 글 화면이 카드 섹션일 때만 표에서 읽어 넘기고, 첫 문단 아래 자리만 카드로 (가운데·끝은 배너 그대로)
+    const page = read("src", "components", "SectionPostPage.tsx");
+    assert.match(page, /const topCard = showsContextCard\(section\) \? await loadPostCard\(post\.slug, section\) : null;/);
+    assert.match(page, /topCard=\{topCard\}/);
     const art = read("src", "components", "ShopManualArticle.tsx");
     assert.match(art, /if \(pos === "top" && topCard\) return \[node, <ContextProductCard /);
-    assert.match(read("src", "components", "SectionPostPage.tsx"), /topCard=\{contextCardFor\(section, post\.slug\)\}/);
+    assert.ok(!/topCard/.test(read("src", "app", "shop", "[slug]", "page.tsx")), "쇼핑 글 화면은 카드 없음");
+    // 표 읽기: 글 조회와 같은 anon 클라이언트, 카드 줄만, 오류면 null(배너)
+    const server = read("src", "lib", "post-cards-server.ts");
+    assert.match(server, /createServerClient\(\)/);
+    assert.match(server, /\.eq\("status", "card"\)/);
+    assert.match(server, /if \(error \|\| !data\) return null;/);
+    assert.match(server, /catch \{\s*return null;/);
+    // 컴포넌트: 공통 집계 id 로 노출·클릭, 고지 문구, sponsored
     const comp = read("src", "components", "ContextProductCard.tsx");
+    assert.match(comp, /sendBarEvent\(CONTEXT_CARD_STAT_ID, kind\)/);
+    assert.match(comp, /send\("show"\)/);
+    assert.match(comp, /onClick=\{\(\) => send\("click"\)\}/);
+    assert.ok(!/card\.id/.test(comp), "카드마다 다른 집계 id 를 쓰지 않는다");
     assert.match(comp, /\{COUPANG_DISCLOSURE\}/, "상품 추천 카드는 고지 문구");
     assert.match(comp, /rel="sponsored nofollow noopener"/);
-    assert.match(comp, /send\(card\.id, "show"\)/);
-    assert.match(comp, /send\(card\.id, "click"\)/);
     assert.ok(!/^import .*bar-stats-client/m.test(comp), "bar-stats-client 는 동적 import 로");
     assert.ok(!/className="[^"]*\b(ad|ads|banner)\b/i.test(comp), "광고 차단 필터에 걸리는 클래스 이름");
     assert.ok(!/price|가격/i.test(comp.replace(/^\/\/.*$/gm, "")), "가격은 카드에 적지 않는다");

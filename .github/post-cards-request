@@ -1,0 +1,2 @@
+# 이 파일을 바꿔 작업 브랜치(ccr-*)에 push 하면 "shop post cards" 가 그 브랜치 코드로 1회 실행된다 (.github/workflows/shop-post-cards.yml)
+1

@@ -127,8 +127,7 @@ export function ShopManualArticle({
         post={post}
         single
         label={{ section: SECTION_META[section].name, sectionHref: SECTION_META[section].path, kicker: post.content.category, byline: look.byline }}
-        // 글 안 쿠팡 배너가 있으면 고지 문구를 머리에 한 번 (배너마다 붙이지 않음)
-        disclosure={sponsored || inlineBanners}
+        disclosure={sponsored}
       />
 
       <div className="mt-8">

@@ -52,6 +52,45 @@ export function showsInlineBanners(section: string): boolean {
   return INLINE_BANNER_SECTIONS.includes(section);
 }
 
+// ===== 글 맞춤 상품 카드 =====
+// 2026-12-15 사장님 지시: 무선마우스 글의 "첫 문단 아래" 쿠팡 배너를 글 내용에 맞는 상품 카드로 바꿔 시험.
+// - 카드: 상품 사진·이름·"쿠팡에서 보기" 버튼 (src/components/ContextProductCard.tsx). 가격은 자주 바뀌어 적지 않는다.
+// - 우리 링크라 노출·클릭을 우리가 센다 (관리자 표 '글 맞춤 상품 카드' 줄) — 같은 자리의 쿠팡 배너와 비교할 수 있다.
+// - 우리가 고른 상품을 추천하는 것이라 카드 아래에 고지 문구 (공정위 추천·보증 심사지침, 쿠팡 파트너스 운영정책).
+// - 지금은 시험이라 손으로 고른 상품을 "섹션/글주소"에 붙인다. 결과가 좋으면 글을 게시할 때 자동으로 고르게 바꾼다.
+// - 사진은 쿠팡 상품 사진을 받아 public/img 에 둔다 (쿠팡 사진 서버는 광고 차단 필터에 막힐 수 있음). 파일 이름에 ad·banner 금지.
+// - id 는 집계 기준 — 상품을 바꾸면 id 도 새로.
+export type ContextProductCard = {
+  id: string; // 노출·클릭 집계 id (소문자·숫자·_ 40자까지)
+  label: string; // 관리자 표에 보일 이름
+  productId: number; // 쿠팡 상품 번호 (기록용)
+  name: string; // 카드에 보일 상품 이름 (쿠팡 상품명을 줄인 것 — 없는 효능을 지어 넣지 않는다)
+  href: string; // 쿠팡 파트너스 링크
+  src: string;
+  alt: string;
+};
+export const CONTEXT_PRODUCT_CARDS: Readonly<Record<string, ContextProductCard>> = {
+  // 무선 마우스 커서 튐 글 — 첫 문단이 "깨끗한 마우스패드 위에서 움직여 보세요"
+  "info/20261202-a6c6bd": {
+    id: "card_mouse_pad",
+    label: "무선마우스 글 · 마우스패드",
+    // 쿠팡 상품 1758732885 (6,730원 로켓배송, 2026-12-15 '마우스패드'·'무광 마우스패드' 검색 1위). 사진은 매트그레이 상품 사진
+    productId: 1758732885,
+    name: "그리디파머스 가죽 마우스패드",
+    href: "https://link.coupang.com/a/juvwJ7v5Nc",
+    src: "/img/card-mouse-pad.webp",
+    alt: "그리디파머스 가죽 마우스패드 — 쿠팡에서 보기",
+  },
+};
+export function contextCardFor(section: string, slug: string): ContextProductCard | null {
+  return CONTEXT_PRODUCT_CARDS[`${section}/${slug}`] ?? null;
+}
+export const CONTEXT_CARD_STAT_SLOT = {
+  id: "slot_ctx_card",
+  label: "글 맞춤 상품 카드",
+  bars: Object.values(CONTEXT_PRODUCT_CARDS).map((c) => ({ id: c.id, label: c.label })),
+} as const;
+
 // 사이트 하단 고정 순환 바(SiteBottomBar — 사주데이·유행템·책)를 띄울지. 2026-12-15 사장님 지시로 끔 (글 안 배너로 대신).
 // 다시 켜려면 true — 배너 목록(BAR_SLOTS)·집계 코드는 그대로 남아 있다
 export const SITE_BOTTOM_BAR_ENABLED = false;

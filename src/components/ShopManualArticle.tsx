@@ -16,8 +16,10 @@
 
 import { ImageIcon } from "lucide-react";
 import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
+import { ContextProductCard } from "@/components/ContextProductCard";
 import { BuyButton, Paragraphs, PostHeader, RelatedPosts } from "@/components/ShopPostParts";
 import { inlineBannerPlan } from "@/lib/inline-banner-plan";
+import type { ContextProductCard as ContextCard } from "@/lib/ads-config";
 import { isPartnersLink } from "@/lib/coupang-link";
 import { SECTION_META, sectionOf, type PostSection } from "@/lib/post-section";
 import { hasCoupangLink } from "@/lib/shop-manual";
@@ -106,12 +108,15 @@ export function ShopManualArticle({
   related = [],
   imageSlot,
   inlineBanners = false,
+  topCard = null,
 }: {
   post: ManualShopPost;
   preview?: boolean;
   related?: RelatedPost[];
   // 글 안 쿠팡 배너(첫 문단 아래·중간·끝)를 넣을지 — 글 화면(SectionPostPage)이 showsInlineBanners 로 정한다
   inlineBanners?: boolean;
+  // 글 맞춤 상품 카드 — 있으면 "첫 문단 아래" 배너 대신 (src/lib/ads-config.ts contextCardFor)
+  topCard?: ContextCard | null;
   // 관리자 편집기: 사진 자리를 눌러 올리는 칸을 대신 그린다
   imageSlot?: (block: ImageBlock) => React.ReactNode;
 }) {
@@ -131,7 +136,7 @@ export function ShopManualArticle({
       />
 
       <div className="mt-8">
-        {inlineBanners ? withInlineBanners(blocks, renderBlocks(blocks, { post, preview, imageSlot, inBox: false, colored: false })) : renderBlocks(blocks, { post, preview, imageSlot, inBox: false, colored: false })}
+        {inlineBanners ? withInlineBanners(blocks, renderBlocks(blocks, { post, preview, imageSlot, inBox: false, colored: false }), topCard) : renderBlocks(blocks, { post, preview, imageSlot, inBox: false, colored: false })}
       </div>
 
       {sponsored && (
@@ -144,12 +149,15 @@ export function ShopManualArticle({
   );
 }
 
-// 그려 둔 블록 사이에 글 안 쿠팡 배너를 끼운다 (자리 규칙: src/lib/inline-banner-plan.ts)
-function withInlineBanners(blocks: ShopManualBlock[], rendered: React.ReactNode[]): React.ReactNode[] {
+// 그려 둔 블록 사이에 글 안 쿠팡 배너를 끼운다 (자리 규칙: src/lib/inline-banner-plan.ts).
+// 글 맞춤 상품 카드가 있으면 첫 문단 아래 자리는 그 카드로
+function withInlineBanners(blocks: ShopManualBlock[], rendered: React.ReactNode[], topCard: ContextCard | null): React.ReactNode[] {
   const plan = inlineBannerPlan(blocks);
   return rendered.flatMap((node, i) => {
     const pos = plan.get(i);
-    return pos ? [node, <InlineCoupangBanner key={`inline-${pos}`} position={pos} />] : [node];
+    if (!pos) return [node];
+    if (pos === "top" && topCard) return [node, <ContextProductCard key="inline-top-card" card={topCard} />];
+    return [node, <InlineCoupangBanner key={`inline-${pos}`} position={pos} />];
   });
 }
 

@@ -1,3 +1,5 @@
+import type { SlotLike } from "@/lib/bar-rotation";
+
 // 사이트 광고 설정. 배너 교체·문구 수정은 이 파일만 고치면 된다.
 
 // Google 애드센스: 2026-12 승인 탈락 → 사장님 지시로 스크립트·확인 메타·public/ads.txt 를 모두 뺐다 (쿠팡 파트너스만 씀).
@@ -227,6 +229,10 @@ export const BAR_SLOTS: readonly BarSlot[] = [
 
 // 모든 배너 (자리 순서대로 펼친 것)
 export const ROTATING_BARS: readonly RotatingBar[] = BAR_SLOTS.flatMap((s) => s.bars);
+
+// 관리자 "배너 클릭률" 표에 보일 자리 — 지금 실제로 나가는 것만 (2026-12-15 사장님 지시 "정리만 해라").
+// 하단 순환 바는 켜져 있을 때만. 꺼 두거나 목록에서 뺀 배너의 지난 기록은 DB 에 그대로 있고 표에서만 숨긴다 (admin/page.tsx)
+export const ADMIN_STAT_SLOTS: readonly SlotLike[] = [...(SITE_BOTTOM_BAR_ENABLED ? BAR_SLOTS : []), INLINE_BANNER_STAT_SLOT, CONTEXT_CARD_STAT_SLOT];
 
 // 주소모음 우측 하단 "내 재물운은?" 알약(사주데이 링크) 노출 여부.
 // 코드는 남겨두고 숨김. 다시 보이게 하려면 true 로.

@@ -27,6 +27,7 @@ import {
   keywordPrompt,
   parseKeywordAnswer,
   parsePickAnswer,
+  parseForcedKeywords,
   pickCardForPost,
   pickTargets,
   postExcerpt,
@@ -284,6 +285,29 @@ async function main() {
     }
   });
 
+  await test("사장님 지정 검색어: 요청 파일의 '지정: 글주소 = 검색어' 줄만, 모양 틀림·금지 품목·너무 긴 검색어는 버림", () => {
+    const m = parseForcedKeywords(["# 설명 줄", "3", "지정: 20261202-2125bb = 전기장판", "지정:20261201-0bba38=  코팅   프라이팬 ", "지정: 2026-abc = 전기장판", "지정: 20261202-aaaaaa = 멀티 비타민", `지정: 20261202-bbbbbb = ${"가".repeat(31)}`].join("\n"));
+    assert.deepEqual([...m.entries()], [["20261202-2125bb", "전기장판"], ["20261201-0bba38", "코팅 프라이팬"]]);
+    assert.equal(parseForcedKeywords(undefined).size, 0);
+    assert.equal(parseForcedKeywords("").size, 0);
+  });
+
+  await test("글 하나 고르기: 지정 검색어면 AI 검색어·제목 주제 거르기를 건너뛰고, AI 가 -1 이어도 검색 1위 후보로 카드", async () => {
+    const f = fakeDeps({ pick: '{"pick":-1,"why":"안 맞음"}' });
+    const out = await pickCardForPost({ ...mousePost, title: "전세자금 대출 갈아타기" }, f.deps, "전기장판");
+    assert.equal(out.kind, "card");
+    assert.deepEqual(f.calls.search, ["전기장판"], "지정 검색어로 검색");
+    assert.equal(f.calls.ask.length, 1, "검색어 AI 는 안 부르고 고르기 AI 만");
+    if (out.kind === "card") {
+      assert.equal(out.save.keyword, "전기장판");
+      assert.equal(out.save.product_id, 111, "AI 가 -1 이면 검색 1위 후보");
+    }
+    // 금지 품목은 지정해도 카드 없음
+    const banned = fakeDeps();
+    assert.equal((await pickCardForPost(mousePost, banned.deps, "멀티 비타민")).kind, "none");
+    assert.equal(banned.calls.search.length, 0);
+  });
+
   await test("글 하나 고르기: 저장하지 않는 경우 — 쿠팡 한도 초과는 멈춤, 실패는 다시, 링크 검사 실패는 오류", async () => {
     const limited = new CoupangApiError("rate_limited", "한도");
     assert.equal((await pickCardForPost(mousePost, fakeDeps({ products: limited }).deps)).kind, "stop");
@@ -372,7 +396,9 @@ async function main() {
     assert.match(wf, /push:\n\s+branches: \["ccr-\*"\]\n\s+paths: \["\.github\/post-cards-request"\]/);
     assert.match(wf, /concurrency:\n\s+group: shop-post-cards\n\s+cancel-in-progress: false/);
     assert.match(wf, /permissions:\n\s+contents: read/);
-    assert.match(wf, /run: npx tsx --tsconfig tsconfig\.json scripts\/shop\/post-cards\.ts/);
+    assert.match(wf, /\n\s+npx tsx --tsconfig tsconfig\.json scripts\/shop\/post-cards\.ts/);
+    // 지정 검색어는 작업 브랜치 push 때만 (매시 예약 실행이 같은 글을 계속 다시 고르지 않게)
+    assert.match(wf, /if \[ "\$\{\{ github\.event_name \}\}" = "push" \]; then export POST_CARD_FORCE="\$\(cat \.github\/post-cards-request\)"; fi/);
     assert.match(wf, /SUPABASE_SERVICE_ROLE_KEY: \$\{\{ secrets\.SUPABASE_SERVICE_ROLE_KEY \}\}/);
     assert.ok(existsSync(join(root, ".github", "post-cards-request")), "점검 요청 파일");
     assert.match(JSON.parse(read("package.json")).scripts["test:shop"], /scripts\/shop\/post-cards\.test\.ts/);

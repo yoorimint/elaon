@@ -86,6 +86,21 @@ export function postExcerpt(blocks: ShopManualBlock[], max = BODY_EXCERPT_CHARS)
 }
 
 // 이번 실행에 볼 글: 아직 표에 줄이 없는 글, 최신 글 먼저 (posts 는 최신순으로 받는다)
+// 사장님 지정 검색어: 요청 파일(.github/post-cards-request)의 "지정: 글주소 = 검색어" 줄 (작업 브랜치 push 때만 읽음 — 워크플로).
+// 그 글은 표에 줄이 있어도(카드 없음 포함) 지정 검색어로 다시 고른다. 글주소·검색어 모양이 틀리거나 금지 품목이면 버린다
+export const FORCE_LINE = /^\s*지정\s*:\s*([0-9]{8}-[0-9a-z]{6})\s*=\s*(.+?)\s*$/;
+export function parseForcedKeywords(text: string | undefined | null): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const line of (text ?? "").split(/\r?\n/)) {
+    const m = FORCE_LINE.exec(line);
+    if (!m) continue;
+    const keyword = m[2].replace(/\s+/g, " ").trim();
+    if (keyword.length > KEYWORD_MAX_CHARS || isBannedProduct(keyword)) continue;
+    out.set(m[1], keyword);
+  }
+  return out;
+}
+
 export function pickTargets<T extends { slug: string }>(posts: readonly T[], done: ReadonlySet<string>, max = POST_CARDS_PER_RUN): T[] {
   return posts.filter((p) => !done.has(p.slug)).slice(0, max);
 }
@@ -289,18 +304,24 @@ export type PickOutcome =
 
 const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 160);
 
-export async function pickCardForPost(post: PickPost, deps: PickDeps): Promise<PickOutcome> {
+// forcedKeyword: 사장님이 정한 검색어 (지정 요청 — parseForcedKeywords). 있으면 제목 주제 거르기·AI 검색어 단계를 건너뛰고,
+// AI 가 후보 중 맞는 게 없다고 해도 검색 1위 후보를 쓴다 (금지 품목 거르기·링크 검사는 그대로)
+export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyword: string | null = null): Promise<PickOutcome> {
   const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
   const none = (keyword: string | null, reason: string, log: string): PickOutcome => ({ kind: "none", save: { ...base, status: "none", keyword, reason }, log });
 
-  if (isExcludedTopic(post.title)) return none(null, "제목이 금융·제도·의료 주제라 카드 안 넣음", "카드 안 넣는 주제 (제목으로 판단)");
+  if (!forcedKeyword && isExcludedTopic(post.title)) return none(null, "제목이 금융·제도·의료 주제라 카드 안 넣음", "카드 안 넣는 주제 (제목으로 판단)");
 
   // 1) 검색어
-  let ans: ReturnType<typeof parseKeywordAnswer>;
-  try {
-    ans = parseKeywordAnswer(await deps.ask(keywordPrompt(post.title, postExcerpt(post.blocks)), KEYWORD_SCHEMA));
-  } catch (e) {
-    return { kind: "retry", log: `AI 검색어 실패 — 다음 실행에 다시 (${short(e)})` };
+  let ans: { keyword: string | null; why: string } | null;
+  if (forcedKeyword) {
+    ans = { keyword: forcedKeyword, why: "사장님 지정 검색어" };
+  } else {
+    try {
+      ans = parseKeywordAnswer(await deps.ask(keywordPrompt(post.title, postExcerpt(post.blocks)), KEYWORD_SCHEMA));
+    } catch (e) {
+      return { kind: "retry", log: `AI 검색어 실패 — 다음 실행에 다시 (${short(e)})` };
+    }
   }
   if (!ans) return { kind: "retry", log: "AI 검색어 응답 모양이 틀림 — 다음 실행에 다시" };
   if (!ans.keyword) return none(null, ans.why || "AI: 맞는 물건 없음", "AI: 맞는 물건 없음");
@@ -327,8 +348,8 @@ export async function pickCardForPost(post: PickPost, deps: PickDeps): Promise<P
     return { kind: "retry", log: `AI 상품 고르기 실패 — 다음 실행에 다시 (${short(e)})` };
   }
   if (!pick) return { kind: "retry", log: "AI 상품 고르기 응답 모양이 틀림 — 다음 실행에 다시" };
-  if (pick.index === null) return none(keyword, pick.why || "AI: 후보 중 맞는 상품 없음", `검색어 "${keyword}" — AI: 후보 ${candidates.length}개 중 맞는 상품 없음`);
-  const product = candidates[pick.index];
+  if (pick.index === null && !forcedKeyword) return none(keyword, pick.why || "AI: 후보 중 맞는 상품 없음", `검색어 "${keyword}" — AI: 후보 ${candidates.length}개 중 맞는 상품 없음`);
+  const product = candidates[pick.index ?? 0];
 
   // 4) 우리 파트너스 단축 링크
   let link: CoupangDeeplink | undefined;

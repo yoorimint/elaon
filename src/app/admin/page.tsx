@@ -25,7 +25,7 @@ import {
   type VisitTrendRow,
 } from "@/lib/site-stats";
 import { getPostViewStats, sectionLabel, todayRows, type PostViewRow } from "@/lib/post-view-stats";
-import { BAR_SLOTS, CONTEXT_CARD_STAT_SLOT, INLINE_BANNER_STAT_SLOT } from "@/lib/ads-config";
+import { ADMIN_STAT_SLOTS } from "@/lib/ads-config";
 import { clickRateText, type BarCount, type BarStatRow } from "@/lib/bar-rotation";
 import { getBarStats } from "@/lib/bar-stats-client";
 
@@ -86,12 +86,16 @@ export default function AdminDashboardPage() {
         setPostViewsError(e instanceof Error ? e.message : String(e));
         return [];
       }));
-      // 하단 순환 바 클릭률도 따로 (SQL 실행 전이면 안내만)
+      // 배너 클릭률 (SQL 실행 전이면 안내만). 지금 나가는 자리만 — 꺼 둔·안 쓰는 배너("old" 줄)는 숨긴다
       setBarStatsError(null);
-      setBarStats(await getBarStats([...BAR_SLOTS, INLINE_BANNER_STAT_SLOT, CONTEXT_CARD_STAT_SLOT]).catch((e) => {
-        setBarStatsError(e instanceof Error ? e.message : String(e));
-        return [];
-      }));
+      setBarStats(
+        await getBarStats(ADMIN_STAT_SLOTS)
+          .then((rows) => rows.filter((r) => r.kind !== "old"))
+          .catch((e) => {
+            setBarStatsError(e instanceof Error ? e.message : String(e));
+            return [];
+          }),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "불러오기 실패");
     } finally {
@@ -279,7 +283,7 @@ function BarStatsTable({ rows, error }: { rows: BarStatRow[]; error: string | nu
   );
   return (
     <div className="mt-8 rounded-xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
-      <div className="px-4 py-3 bg-neutral-50 dark:bg-neutral-900 text-sm font-semibold">하단 배너 클릭률 (클릭 / 노출)</div>
+      <div className="px-4 py-3 bg-neutral-50 dark:bg-neutral-900 text-sm font-semibold">배너 클릭률 (클릭 / 노출)</div>
       {error ? (
         <div className="px-4 py-8 text-center text-xs text-red-600">{error}</div>
       ) : (

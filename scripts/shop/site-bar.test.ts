@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { BottomBarShell } from "@/components/CoupangBottomBanner";
 import {
+  ADMIN_STAT_SLOTS,
   BAR_SLOTS,
   CONTEXT_CARD_STAT_ID,
   CONTEXT_CARD_STAT_SLOT,
@@ -217,7 +218,10 @@ async function main() {
     // 대시보드가 이 표를 보여 준다 (배너 이름 칸은 휴대폰에서 세로로 깨지지 않게 줄바꿈 금지)
     const admin = read("src", "app", "admin", "page.tsx");
     assert.match(admin, /<BarStatsTable rows=\{barStats\} error=\{barStatsError\} \/>/);
-    assert.match(admin, /getBarStats\(\[\.\.\.BAR_SLOTS, INLINE_BANNER_STAT_SLOT, CONTEXT_CARD_STAT_SLOT\]\)/);
+    // 관리자 표: 지금 나가는 자리만 (꺼 둔 하단 바·안 쓰는 배너 숨김 — 2026-12-15 사장님 지시)
+    assert.match(admin, /getBarStats\(ADMIN_STAT_SLOTS\)\s*\.then\(\(rows\) => rows\.filter\(\(r\) => r\.kind !== "old"\)\)/);
+    assert.match(admin, />배너 클릭률 \(클릭 \/ 노출\)</);
+    assert.deepEqual(ADMIN_STAT_SLOTS.map((s) => s.id), [...(SITE_BOTTOM_BAR_ENABLED ? BAR_SLOTS.map((s) => s.id) : []), INLINE_BANNER_STAT_SLOT.id, "slot_ctx_card"]);
     assert.match(admin, /whitespace-nowrap \$\{r\.sub \? "pl-7" : "pl-3"\}/);
   });
 
@@ -309,7 +313,7 @@ async function main() {
     assert.deepEqual(CONTEXT_CARD_STAT_SLOT.bars, [{ id: "inline_top_card", label: "첫 문단 아래 상품 카드" }]);
     const usedIds = [...ROTATING_BARS.map((b) => b.id), ...Object.values(INLINE_COUPANG_BANNERS).map((b) => b.statId), ...BAR_SLOTS.map((s) => s.id)];
     assert.ok(!usedIds.includes(CONTEXT_CARD_STAT_ID));
-    assert.match(read("src", "app", "admin", "page.tsx"), /CONTEXT_CARD_STAT_SLOT\]/, "관리자 표에 카드 줄");
+    assert.ok(ADMIN_STAT_SLOTS.includes(CONTEXT_CARD_STAT_SLOT), "관리자 표에 카드 줄");
     // 손으로 적은 맵은 없애고 표로 옮겼다
     const ads = read("src", "lib", "ads-config.ts");
     assert.ok(!/CONTEXT_PRODUCT_CARDS|contextCardFor/.test(ads), "ads-config 의 손으로 적은 카드 맵");

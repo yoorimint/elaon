@@ -32,9 +32,9 @@ const REASON_MAX = 300;
 
 // ---------- 제외 규칙 ----------
 
-// 카드를 넣지 않는 글 주제 (제목으로 먼저 거른다 — AI 에게도 같은 규칙을 준다)
-export const EXCLUDED_TOPIC_PATTERN =
-  /대출|보험|세금|연말정산|종합소득세|청약|연금|적금|예금|주식|코인|지원금|보조금|바우처|건강검진|병원|질환|처방/;
+// 2026-12-15 사장님 지시 "계속 보고 있을 수 없다, 자동으로": 글 주제로 카드를 빼지 않는다 (예전 금융·제도·의료 글 제외 규칙 없앰).
+// 모든 생활정보 글에 글과 가장 가까운 물건을 넣고, 못 넣은 글(카드 없음)은 아래 규칙으로 자동 재시도한다.
+// 품목 금지(아래 BANNED_PRODUCT_PATTERN)만 그대로 — 의약품·건기식·술 같은 건 어떤 글에도 넣지 않는다.
 
 // 카드에 넣지 않는 상품 (의약품·건강기능식품·의료기기·주류·담배·성인용품·상품권). 검색어·상품명 둘 다 거른다.
 // 다른 물건이 같이 걸리는 낱말(예: 와인잔)도 있지만, 금지 품목이 실리는 것보다 카드 하나 덜 쓰는 편이 낫다
@@ -58,7 +58,6 @@ export const BANNED_PRODUCT_PATTERN = new RegExp(
   "i",
 );
 
-export const isExcludedTopic = (title: string) => EXCLUDED_TOPIC_PATTERN.test(title);
 export const isBannedProduct = (text: string) => BANNED_PRODUCT_PATTERN.test(text);
 
 // ---------- 글 ----------
@@ -105,6 +104,18 @@ export function pickTargets<T extends { slug: string }>(posts: readonly T[], don
   return posts.filter((p) => !done.has(p.slug)).slice(0, max);
 }
 
+// 카드 없음(none) 줄 자동 재시도 — 사장님이 지켜보지 않아도 결국 모든 글에 카드가 붙게.
+//  - 규칙을 바꾸기 전(NONE_POLICY_SINCE)에 "카드 없음"이 된 줄은 바로 다시
+//  - 그 뒤에 카드 없음이 된 줄(검색 결과가 전부 금지 품목 등)은 NONE_RETRY_DAYS 일마다 다시
+export const NONE_POLICY_SINCE = "2026-12-15T05:00:00Z";
+export const NONE_RETRY_DAYS = 7;
+export function noneDueForRetry(row: { status: string; picked_at: string }, now: Date = new Date()): boolean {
+  if (row.status !== "none") return false;
+  const at = Date.parse(row.picked_at);
+  if (!Number.isFinite(at)) return true;
+  return at < Date.parse(NONE_POLICY_SINCE) || now.getTime() - at >= NONE_RETRY_DAYS * 86_400_000;
+}
+
 // ---------- AI ----------
 
 export const KEYWORD_SCHEMA = {
@@ -125,18 +136,16 @@ export const PICK_SCHEMA = {
   required: ["pick", "why"],
 } as const;
 
-const TOPIC_RULES = `- 글 주제가 금융·세금·정부 제도·지원금·보험·대출·의료·건강이면 무조건 없음.
-- 의약품·건강기능식품(영양제)·의료기기·주류·담배·성인용품·상품권은 절대 고르지 마. 그런 물건밖에 없으면 없음.`;
+const TOPIC_RULES = `- 의약품·건강기능식품(영양제)·의료기기·주류·담배·성인용품·상품권은 절대 고르지 마.`;
 
 export function keywordPrompt(title: string, excerpt: string): string {
   return `너는 생활정보 글 옆에 붙일 쿠팡 상품 1개를 정하는 편집자야.
-이 글을 읽는 사람이 겪는 문제를 직접 해결하거나, 글에서 하라고 한 일을 하는 데 바로 쓰이는 물건이 있을 때만 그 물건의 쿠팡 검색어를 정해.
+모든 글에 반드시 하나를 정해. 이 글을 읽는 사람이 겪는 문제를 직접 해결하거나 글에서 하라고 한 일을 하는 데 쓰이는 물건을 먼저 찾고,
+그런 물건이 없는 글(예: 세금·제도·보험 글)은 그 글을 읽는 사람이 같은 상황에서 쓸 만한 생활용품을 정해 (예: 연말정산 글 → "영수증 정리 파일").
 규칙:
 - 검색어는 2~4단어의 일반 상품 이름 (브랜드·모델명 없이). 예: "가죽 마우스패드", "창문 단열 뽁뽁이"
-- 글 내용과 직접 관련된 물건만. 억지로 연결하지 마. 애매하면 없음.
 ${TOPIC_RULES}
-- 없음이면 keyword 는 빈 문자열("").
-- why 에는 그 물건이 글의 어떤 문제를 돕는지 한 문장 (없음이면 없는 이유 한 문장).
+- why 에는 그 물건이 글의 어떤 상황에 쓰이는지 한 문장.
 
 [제목] ${title}
 [본문 앞부분]
@@ -145,8 +154,8 @@ ${excerpt}`;
 
 export function pickPrompt(o: { title: string; summary: string; keyword: string; why: string; candidates: CoupangProduct[] }): string {
   return `아래 생활정보 글 옆에 붙일 쿠팡 상품을 후보 중에서 하나 골라.
-글을 읽는 사람의 문제를 가장 직접 돕는 상품의 번호를 pick 에 적어. 맞는 후보가 없으면 -1.
-상품명에 적힌 것만 보고 판단해. 검색어와 다른 종류의 물건·세트 구성이 이상한 상품·글과 상관없는 상품은 고르지 마.
+글을 읽는 사람에게 가장 맞는 상품의 번호를 pick 에 적어. 정말 하나도 맞지 않을 때만 -1 (그래도 검색 1위 후보가 들어간다).
+상품명에 적힌 것만 보고 판단해. 검색어와 다른 종류의 물건·세트 구성이 이상한 상품은 피해.
 ${TOPIC_RULES}
 
 [제목] ${o.title}
@@ -304,13 +313,10 @@ export type PickOutcome =
 
 const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 160);
 
-// forcedKeyword: 사장님이 정한 검색어 (지정 요청 — parseForcedKeywords). 있으면 제목 주제 거르기·AI 검색어 단계를 건너뛰고,
-// AI 가 후보 중 맞는 게 없다고 해도 검색 1위 후보를 쓴다 (금지 품목 거르기·링크 검사는 그대로)
+// forcedKeyword: 사장님이 정한 검색어 (지정 요청 — parseForcedKeywords). 있으면 AI 검색어 단계를 건너뛴다 (금지 품목 거르기·링크 검사는 그대로)
 export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyword: string | null = null): Promise<PickOutcome> {
   const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
   const none = (keyword: string | null, reason: string, log: string): PickOutcome => ({ kind: "none", save: { ...base, status: "none", keyword, reason }, log });
-
-  if (!forcedKeyword && isExcludedTopic(post.title)) return none(null, "제목이 금융·제도·의료 주제라 카드 안 넣음", "카드 안 넣는 주제 (제목으로 판단)");
 
   // 1) 검색어
   let ans: { keyword: string | null; why: string } | null;
@@ -348,7 +354,7 @@ export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyw
     return { kind: "retry", log: `AI 상품 고르기 실패 — 다음 실행에 다시 (${short(e)})` };
   }
   if (!pick) return { kind: "retry", log: "AI 상품 고르기 응답 모양이 틀림 — 다음 실행에 다시" };
-  if (pick.index === null && !forcedKeyword) return none(keyword, pick.why || "AI: 후보 중 맞는 상품 없음", `검색어 "${keyword}" — AI: 후보 ${candidates.length}개 중 맞는 상품 없음`);
+  // AI 가 맞는 후보가 없다고 해도 검색 1위 후보 (모든 글에 카드 — 금지 품목은 후보에서 이미 빠짐)
   const product = candidates[pick.index ?? 0];
 
   // 4) 우리 파트너스 단축 링크

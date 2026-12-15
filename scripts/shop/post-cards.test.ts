@@ -437,24 +437,99 @@ async function main() {
     assert.match(read("src", "lib", "shop-config.ts"), /새 프로젝트/, "한도 초과 때 새 프로젝트에서 만들라는 안내");
   });
 
-  await test("실행 워크플로: 매시 41분·수동·작업 브랜치 점검 파일, 겹치지 않게, 읽기 권한만, 실행 스크립트·테스트 목록", () => {
+  await test("실행 워크플로(GitHub): 수동·작업 브랜치 점검 파일만 (매시간 예약은 서버 crontab), 겹치지 않게, 읽기 권한만", () => {
     const wf = read(".github", "workflows", "shop-post-cards.yml");
-    assert.match(wf, /schedule:\n\s+- cron: "41 \* \* \* \*"/);
+    assert.ok(!/schedule:/.test(wf), "GitHub 예약은 쓰지 않는다 (한 번도 안 돌았음 — 서버 crontab 으로 옮김)");
     assert.match(wf, /workflow_dispatch:/);
     assert.match(wf, /push:\n\s+branches: \["ccr-\*"\]\n\s+paths: \["\.github\/post-cards-request"\]/);
     assert.match(wf, /concurrency:\n\s+group: shop-post-cards\n\s+cancel-in-progress: false/);
     assert.match(wf, /permissions:\n\s+contents: read/);
     assert.match(wf, /\n\s+npx tsx --tsconfig tsconfig\.json scripts\/shop\/post-cards\.ts/);
-    // 지정 검색어는 작업 브랜치 push 때만 (매시 예약 실행이 같은 글을 계속 다시 고르지 않게)
+    // 지정 검색어는 작업 브랜치 push 때만
     assert.match(wf, /if \[ "\$\{\{ github\.event_name \}\}" = "push" \]; then export POST_CARD_FORCE="\$\(cat \.github\/post-cards-request\)"; fi/);
     assert.match(wf, /SUPABASE_SERVICE_ROLE_KEY: \$\{\{ secrets\.SUPABASE_SERVICE_ROLE_KEY \}\}/);
     assert.ok(existsSync(join(root, ".github", "post-cards-request")), "점검 요청 파일");
     assert.match(JSON.parse(read("package.json")).scripts["test:shop"], /scripts\/shop\/post-cards\.test\.ts/);
-    // 실행 스크립트: 표가 없으면 안내 후 정상 종료, 바뀐 글은 화면 갱신(생활정보)
-    const run = read("scripts", "shop", "post-cards.ts");
+    // 실행 파일(GitHub): 공용 실행 코드 + 서명 요청으로 화면 갱신
+    const cli = read("scripts", "shop", "post-cards.ts");
+    assert.match(cli, /runPostCards\(/);
+    assert.match(cli, /requestShopRevalidate\(key, slugs, \{ siteUrl: SITE_URL, section: SECTION \}\)/);
+  });
+
+  await test("공용 실행 코드: 표 없으면 안내 후 정상 종료, 실행마다 AI 상태·사용량 초기화(서버 프로세스 재사용), 로그에 본문·키 없음", () => {
+    const run = read("scripts", "shop", "post-cards-run.ts");
     assert.match(run, /supabase\/post-product-cards\.sql 을 먼저 실행해야 함/);
-    assert.match(run, /requestShopRevalidate\(key, cardSlugs, \{ siteUrl: SITE_URL, section: SECTION \}\)/);
-    assert.ok(!/console\.(log|error|warn)\([^)]*(prompt|excerpt|blocks|secrets|why)\b/.test(run), "로그에 본문·키·AI 설명을 찍지 않는다");
+    assert.match(run, /resetRunState\(\);/, "지난 실행의 막힌 모델 기억 지우기");
+    assert.match(run, /resetUsage\(\);/);
+    assert.ok(!/process\.(env|exit)/.test(run), "환경변수·종료는 실행 파일·API 쪽에서만");
+    assert.ok(!/console\./.test(run), "로그는 넘겨받은 log 로만");
+    assert.ok(!/log\([^)]*(prompt|excerpt|blocks|secrets|why)\b/.test(run), "로그에 본문·키·AI 설명을 찍지 않는다");
+  });
+
+  await test("서버 예약 API: 노션 예약과 같은 비밀값 확인, 겹치기 막음(409), 화면 갱신은 같은 서버에서 바로", () => {
+    const route = read("src", "app", "api", "shop", "post-cards", "route.ts");
+    assert.match(route, /verifyCronSecret\(sb, req\.headers\.get\(CRON_SECRET_HEADER\)\)/);
+    assert.match(route, /status: 403/);
+    assert.match(route, /if \(running\) return NextResponse\.json\([^)]*\{ status: 409 \}\)/);
+    assert.match(route, /finally \{\n\s+running = false;/);
+    assert.match(route, /revalidateSection\(SECTION, slugs\)/);
+    assert.match(route, /runPostCards\(/);
+    assert.ok(!/forcedText/.test(route), "지정 검색어는 GitHub 점검 실행에서만");
+  });
+
+  await test("배포: 카드 cron 스크립트 복사 + crontab 매시 41분 한 줄 (노션 2분 줄과 함께, 여러 번 배포해도 한 줄씩)", () => {
+    const deploy = read(".github", "workflows", "deploy.yml");
+    assert.match(deploy, /cp scripts\/server\/notion-cron\.sh scripts\/server\/post-cards-cron\.sh deploy\/ops\//);
+    assert.match(deploy, /grep -v -e 'eloan-notion-cron' -e 'eloan-post-cards-cron'/);
+    assert.match(deploy, /echo '41 \* \* \* \* \$DEPLOY_DIR\/ops\/post-cards-cron\.sh # eloan-post-cards-cron'/);
+    assert.match(deploy, /echo '2 \* \* \* \* \$DEPLOY_DIR\/ops\/notion-cron\.sh # eloan-notion-cron'/);
+    assert.match(read(".github", "workflows", "ops-check.yml"), /tail -n 6 \/srv\/eloan\/post-cards-cron\.log/);
+  });
+
+  await test("서버 cron 스크립트: 비밀값 헤더로 부르고 결과 한 줄만 기록, 비밀값 없으면 실패 기록, 앞 실행 중이면 건너뜀", async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { execFile } = await import("node:child_process");
+    const http = await import("node:http");
+    const dir = mkdtempSync(join(tmpdir(), "cards-cron-"));
+    const seen: { secret?: string; method?: string }[] = [];
+    const server = http.createServer((req, res) => {
+      seen.push({ secret: String(req.headers["x-notion-cron-secret"] ?? ""), method: req.method });
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ ok: true, summary: "카드 1 · 카드 없음 0 · 다음에 다시 0 · 오류 0", lines: ["/info/x: 카드"] }));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    const script = join(root, "scripts", "server", "post-cards-cron.sh");
+    const run = (env: Record<string, string>) =>
+      new Promise<number>((resolve) => execFile("bash", [script], { env: { ...process.env, ...env } }, (err) => resolve(err ? Number((err as { code?: number }).code ?? 1) : 0)));
+    const base = { ELOAN_APP_DIR: dir, ELOAN_CARDS_LOG: join(dir, "cards.log"), ELOAN_CARDS_URL: `http://127.0.0.1:${port}/api/shop/post-cards`, ELOAN_CARDS_LOCK: join(dir, "lock") };
+    try {
+      // 비밀값 없음 → 실패 기록, 요청 안 보냄
+      assert.equal(await run(base), 1);
+      assert.match(readFileSync(base.ELOAN_CARDS_LOG, "utf8"), /실패: \.env 에 NOTION_CRON_SECRET 없음/);
+      assert.equal(seen.length, 0);
+      // 비밀값 있음 → 헤더로 보내고 결과 한 줄 기록 (글별 기록·비밀값은 남기지 않음)
+      writeFileSync(join(dir, ".env"), "NOTION_CRON_SECRET=test-secret-value\n");
+      assert.equal(await run(base), 0);
+      assert.deepEqual(seen, [{ secret: "test-secret-value", method: "POST" }]);
+      const log = readFileSync(base.ELOAN_CARDS_LOG, "utf8");
+      assert.match(log, /200 [0-9.]+s 카드 1 · 카드 없음 0 · 다음에 다시 0 · 오류 0/);
+      assert.ok(!/test-secret-value|\/info\/x/.test(log), "기록에 비밀값·글별 기록 없음");
+      // 앞 실행이 잠금을 쥐고 있으면 요청 없이 건너뜀 (flock 이 있는 서버 — 없으면 이 확인은 생략)
+      const { spawn, spawnSync } = await import("node:child_process");
+      if (spawnSync("bash", ["-c", "command -v flock"]).status === 0) {
+        const holder = spawn("flock", [base.ELOAN_CARDS_LOCK, "sleep", "5"]);
+        await new Promise((r) => setTimeout(r, 300));
+        assert.equal(await run(base), 0);
+        holder.kill();
+        assert.equal(seen.length, 1, "두 번째 요청 없음");
+        assert.match(readFileSync(base.ELOAN_CARDS_LOG, "utf8"), /건너뜀: 앞 실행이 아직 도는 중/);
+      }
+    } finally {
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   console.log(`\n글 맞춤 상품 카드 테스트 ${passed}개 통과`);

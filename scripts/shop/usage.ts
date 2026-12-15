@@ -22,6 +22,13 @@ export function usageSummary(): Pick<ShopPostRunInfo, "costUsd" | "calls"> {
   return { costUsd: Math.round(usd * 10000) / 10000, calls: Object.fromEntries(calls) };
 }
 
+// 서버에서 같은 프로세스로 여러 번 돌 때(매시간 카드 고르기) 실행마다 0부터 센다
+export function resetUsage(): void {
+  calls.clear();
+  usd = 0;
+  webSearches = 0;
+}
+
 // 로그용 한 줄: "Claude Haiku 5.5 6회 · gemini-3.5-flash 1회 · 웹 검색 6회 · 약 $0.0412"
 export function usageLine(): string {
   const s = usageSummary();

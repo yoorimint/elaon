@@ -251,9 +251,11 @@ async function main() {
     }
   });
 
-  await test("글 안 배너 화면: 자리를 미리 잡고 고지 문구, 화면 가까이 와서 불러옴, 글 화면이 시험 글에만 켬", () => {
+  await test("글 안 배너 화면: 자리를 미리 잡고 고지 문구는 글 머리에 한 번, 화면 가까이 와서 불러옴, 글 화면이 시험 글에만 켬", () => {
     const comp = read("src", "components", "InlineCoupangBanner.tsx");
-    assert.match(comp, /COUPANG_DISCLOSURE/);
+    // 고지 문구는 배너마다가 아니라 글 머리에 한 번 (2026-12-15 사장님 지시) — 대신 글 머리 고지가 꼭 켜져야 한다
+    assert.ok(!/COUPANG_DISCLOSURE/.test(comp), "배너마다 고지 문구를 붙이지 않는다");
+    assert.match(read("src", "components", "ShopManualArticle.tsx"), /disclosure=\{sponsored \|\| inlineBanners\}/, "글 안 배너가 있으면 글 머리 고지");
     assert.match(comp, /style=\{\{ width: banner\.width, height: banner\.height \}\}/, "300×300 자리 미리 잡기 (글 밀림 방지)");
     assert.match(comp, /rootMargin: "400px 0px"/);
     assert.match(comp, /sendShow\(statId\)/);

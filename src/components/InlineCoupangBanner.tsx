@@ -1,7 +1,8 @@
 "use client";
 
 // 글 안 쿠팡 다이나믹 배너 (300×300) — 자리·배너 값은 src/lib/ads-config.ts INLINE_COUPANG_BANNERS, 넣을 위치는 src/lib/inline-banner-plan.ts.
-// - 자리(300×300 + 고지 문구)를 처음부터 잡아 둬서 배너가 늦게 떠도 글이 밀리지 않는다
+// - 자리(300×300)를 처음부터 잡아 둬서 배너가 늦게 떠도 글이 밀리지 않는다
+// - 공정위 고지 문구는 배너마다 붙이지 않고 글 머리에 한 번 (ShopManualArticle 이 inlineBanners 면 켠다 — 2026-12-15 사장님 지시)
 // - 화면 가까이(아래 400px) 오면 그때 쿠팡 스크립트를 불러온다 (페이지 속도)
 // - 광고 차단·실패·광고 없음이면 자리째 숨긴다
 // - 노출: 광고가 뜬 뒤 절반 이상 화면에 보이면 1번 보낸다 (site_bar_event — 로봇·이 기기 제외는 보내지 않음).
@@ -10,7 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CoupangSlot } from "@/components/CoupangBottomBanner";
-import { COUPANG_DISCLOSURE, INLINE_COUPANG_BANNERS, type InlineBannerPosition } from "@/lib/ads-config";
+import { INLINE_COUPANG_BANNERS, type InlineBannerPosition } from "@/lib/ads-config";
 
 // 노출 보내기는 쓸 때 불러온다 — 글 본문(ShopManualArticle)은 순수 화면 부품이라 DB 연결(supabase)을 끌고 오지 않게
 const sendShow = (statId: string) => void import("@/lib/bar-stats-client").then((m) => m.sendBarEvent(statId, "show")).catch(() => {});
@@ -64,7 +65,6 @@ export function InlineCoupangBanner({ position }: { position: InlineBannerPositi
       <div className="max-w-full overflow-hidden" style={{ width: banner.width, height: banner.height }}>
         {stage === "loading" && <CoupangSlot banner={banner} onFail={() => setStage("failed")} onShown={() => setLoaded(true)} />}
       </div>
-      <p className="mt-1 px-2 text-center text-[11px] leading-tight text-neutral-500">{COUPANG_DISCLOSURE}</p>
     </div>
   );
 }

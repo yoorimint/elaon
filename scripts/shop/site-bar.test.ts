@@ -10,7 +10,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { BottomBarShell } from "@/components/CoupangBottomBanner";
-import { BAR_SLOTS, COUPANG_DISCLOSURE, ROTATING_BARS } from "@/lib/ads-config";
+import { BAR_SLOTS, COUPANG_DISCLOSURE, INLINE_BANNER_STAT_SLOT, INLINE_COUPANG_BANNERS, ROTATING_BARS, showsInlineBanners } from "@/lib/ads-config";
+import { inlineBannerPlan } from "@/lib/inline-banner-plan";
 import { BAR_ID_PATTERN, BAR_TURN_LIMIT, aggregateBarStats, barAtTurn, clickRateText, nextBarTurn, shouldSendBarEvent } from "@/lib/bar-rotation";
 import { BOT_UA_PATTERN } from "@/lib/shop-views";
 
@@ -203,8 +204,66 @@ async function main() {
     // 대시보드가 이 표를 보여 준다 (배너 이름 칸은 휴대폰에서 세로로 깨지지 않게 줄바꿈 금지)
     const admin = read("src", "app", "admin", "page.tsx");
     assert.match(admin, /<BarStatsTable rows=\{barStats\} error=\{barStatsError\} \/>/);
-    assert.match(admin, /getBarStats\(BAR_SLOTS\)/);
+    assert.match(admin, /getBarStats\(\[\.\.\.BAR_SLOTS, INLINE_BANNER_STAT_SLOT\]\)/);
     assert.match(admin, /whitespace-nowrap \$\{r\.sub \? "pl-7" : "pl-3"\}/);
+  });
+
+  // 2026-12-15: 글 안 쿠팡 다이나믹 배너(300×300) — 시험 글 1편에만, 자리마다 다른 배너
+  await test("글 안 배너 설정: 자리 3개가 서로 다른 쿠팡 배너(300×300), 노출 id 는 순환 바와 안 겹침, 시험 글에만", () => {
+    const all = Object.values(INLINE_COUPANG_BANNERS);
+    assert.deepEqual(Object.keys(INLINE_COUPANG_BANNERS), ["top", "mid", "end"]);
+    assert.equal(new Set(all.map((x) => x.banner.id)).size, 3, "자리마다 다른 배너 — 쿠팡 리포트에서 자리별 클릭을 보려고");
+    for (const x of all) {
+      assert.equal(x.banner.width, 300);
+      assert.equal(x.banner.height, 300);
+      assert.equal(x.banner.trackingCode, "AF0866991");
+      assert.match(x.statId, BAR_ID_PATTERN);
+      assert.ok(!ROTATING_BARS.some((b) => b.id === x.statId) && !BAR_SLOTS.some((s) => s.id === x.statId), x.statId);
+    }
+    assert.deepEqual(INLINE_BANNER_STAT_SLOT.bars.map((b) => b.id), ["inline_top", "inline_mid", "inline_end"]);
+    assert.ok(showsInlineBanners("info", "20261202-a6c6bd"), "시험 글 (무선 마우스 커서 튐)");
+    assert.ok(!showsInlineBanners("info", "20261202-24e425"), "다른 생활정보 글은 아직 없음");
+    assert.ok(!showsInlineBanners("blog", "20261202-a6c6bd"), "섹션이 다르면 없음");
+  });
+
+  await test("글 안 배너 자리: 첫 문단 아래 · 가운데 소제목 앞 · 끝, 서로 3블록 이상 떨어짐, 짧은 글은 끝만", () => {
+    const P = (text = "문단") => ({ type: "paragraph", text });
+    const H = { type: "heading", text: "소제목" };
+    const I = { type: "image" };
+    // 생활정보 글 모양: 사진 · 문단 · 문단 · 소제목 · 문단 x2 · 소제목 · 문단 x2 · 소제목 · 문단 x2 · 소제목 · 문단
+    const blocks = [I, P(), P(), H, P(), P(), H, P(), P(), H, P(), P(), H, P()];
+    const plan = inlineBannerPlan(blocks);
+    assert.deepEqual([...plan.entries()].sort((a, b) => a[0] - b[0]), [[1, "top"], [8, "mid"], [13, "end"]]);
+    assert.equal(blocks[9].type, "heading", "가운데 배너는 글 가운데(7)에 가장 가까운 소제목 바로 앞");
+    // 빈 문단은 첫 문단이 아니다
+    assert.equal(inlineBannerPlan([P(" "), P(), P(), P(), P(), P(), P(), P()]).get(1), "top");
+    // 소제목이 없으면 가운데 문단 아래
+    assert.equal([...inlineBannerPlan(Array.from({ length: 10 }, () => P())).entries()].find(([, v]) => v === "mid")?.[0], 5);
+    // 짧은 글: 끝만 (배너끼리 붙지 않게)
+    assert.deepEqual([...inlineBannerPlan([P(), P(), P()]).entries()], [[2, "end"]]);
+    assert.deepEqual([...inlineBannerPlan([]).entries()], []);
+    // 어떤 길이든 자리 사이가 3블록 이상
+    for (let n = 1; n <= 40; n++) {
+      const b = Array.from({ length: n }, (_, i) => (i % 3 === 2 ? H : P()));
+      const idx = [...inlineBannerPlan(b).keys()].sort((x, y) => x - y);
+      for (let k = 1; k < idx.length; k++) assert.ok(idx[k] - idx[k - 1] >= 3, `${n}블록: ${idx}`);
+      assert.equal(inlineBannerPlan(b).get(n - 1), "end");
+    }
+  });
+
+  await test("글 안 배너 화면: 자리를 미리 잡고 고지 문구, 화면 가까이 와서 불러옴, 글 화면이 시험 글에만 켬", () => {
+    const comp = read("src", "components", "InlineCoupangBanner.tsx");
+    assert.match(comp, /COUPANG_DISCLOSURE/);
+    assert.match(comp, /style=\{\{ width: banner\.width, height: banner\.height \}\}/, "300×300 자리 미리 잡기 (글 밀림 방지)");
+    assert.match(comp, /rootMargin: "400px 0px"/);
+    assert.match(comp, /sendShow\(statId\)/);
+    // 글 본문은 순수 화면 부품 — 배너 부품이 DB 연결을 바로 import 하면 안 된다 (2026-12-15: 테스트가 Supabase 환경 변수 없이 깨짐)
+    assert.ok(!/^import .*bar-stats-client/m.test(comp), "bar-stats-client 는 동적 import 로");
+    assert.ok(!/className="[^"]*\b(ad|ads|banner)\b/i.test(comp), "광고 차단 필터에 걸리는 클래스 이름");
+    const page = read("src", "components", "SectionPostPage.tsx");
+    assert.match(page, /<ShopManualArticle post=\{post\} inlineBanners=\{showsInlineBanners\(section, post\.slug\)\} \/>/);
+    // 쇼핑 글 화면은 글 안 배너를 켜지 않는다 (상품 바가 따로 있음)
+    assert.ok(!/inlineBanners/.test(read("src", "app", "shop", "[slug]", "page.tsx")));
   });
 
   console.log(`\n하단 순환 바 테스트 ${passed}개 통과`);

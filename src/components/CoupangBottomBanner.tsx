@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BottomBarFrame } from "@/components/BottomBarFrame";
 import {
   COUPANG_BOTTOM_BANNER,
+  type CoupangDynamicBanner,
   COUPANG_DISCLOSURE,
   COUPANG_FALLBACK,
   COUPANG_LOAD_TIMEOUT_MS,
@@ -34,10 +35,10 @@ declare global {
   }
 }
 
-// g.js 는 페이지당 한 번만 로드
+// g.js 는 페이지당 한 번만 로드 (글 안 배너 InlineCoupangBanner 도 같이 쓴다)
 let scriptPromise: Promise<PartnersCoupangGlobal> | null = null;
 
-function loadCoupangScript(): Promise<PartnersCoupangGlobal> {
+export function loadCoupangScript(): Promise<PartnersCoupangGlobal> {
   if (window.PartnersCoupang) return Promise.resolve(window.PartnersCoupang);
   if (!scriptPromise) {
     scriptPromise = new Promise((resolve, reject) => {
@@ -85,10 +86,13 @@ export function BottomBarShell({ children }: { children: ReactNode }) {
 }
 
 // 쿠팡 다이나믹 배너. container 옵션으로 이 슬롯 안에만 iframe 을 넣게 한다.
-function CoupangSlot({ onFail }: { onFail: () => void }) {
+// banner: 기본은 하단 바용(320×100). onShown: 광고가 실제로 떴을 때 1번 (글 안 배너 노출 집계용)
+export function CoupangSlot({ onFail, onShown, banner = COUPANG_BOTTOM_BANNER }: { onFail: () => void; onShown?: () => void; banner?: CoupangDynamicBanner }) {
   const slotRef = useRef<HTMLDivElement>(null);
   const onFailRef = useRef(onFail);
   onFailRef.current = onFail;
+  const onShownRef = useRef(onShown);
+  onShownRef.current = onShown;
 
   useEffect(() => {
     const slot = slotRef.current;
@@ -105,12 +109,13 @@ function CoupangSlot({ onFail }: { onFail: () => void }) {
       .then((pc) => {
         if (done) return;
         new pc.G({
-          ...COUPANG_BOTTOM_BANNER,
+          ...banner,
           container: slot,
           onLoaded: (hasAd?: boolean) => {
             if (hasAd === false) return fail(); // 명시적으로 광고 없음일 때만
             done = true;
             window.clearTimeout(timer);
+            onShownRef.current?.();
           },
         });
       })
@@ -121,13 +126,13 @@ function CoupangSlot({ onFail }: { onFail: () => void }) {
       window.clearTimeout(timer);
       slot.innerHTML = "";
     };
-  }, []);
+  }, [banner]);
 
   return (
     <div
       ref={slotRef}
       className="max-w-full overflow-hidden"
-      style={{ width: SLOT_W, height: SLOT_H }}
+      style={{ width: banner.width, height: banner.height }}
     />
   );
 }

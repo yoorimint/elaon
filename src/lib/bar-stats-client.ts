@@ -2,7 +2,7 @@
 // SQL(supabase/site-bar-stats.sql) 실행 전에도 사이트가 깨지지 않게 보내기 실패는 조용히 무시한다.
 
 import { supabase } from "./supabase";
-import { BAR_TURN_KEY, aggregateBarStats, barAtTurn, nextBarTurn, shouldSendBarEvent, type BarEventKind, type BarStatRecord, type BarStatRow } from "./bar-rotation";
+import { BAR_TURN_KEY, aggregateBarStats, barAtTurn, nextBarTurn, shouldSendBarEvent, type BarEventKind, type BarStatRecord, type BarStatRow, type SlotLike } from "./bar-rotation";
 import type { BarSlot, RotatingBar } from "./ads-config";
 import { getExcludeSetting } from "./shop-views-client";
 import { kstDay } from "./shop-views";
@@ -33,8 +33,8 @@ export function sendBarEvent(barId: string, kind: BarEventKind): void {
   });
 }
 
-/** 관리자 대시보드: 자리·배너별 오늘·7일·30일 노출·클릭. 표가 없거나(SQL 실행 전) 못 읽으면 오류를 던진다 — 화면이 안내 */
-export async function getBarStats(slots: readonly BarSlot[], now: Date = new Date()): Promise<BarStatRow[]> {
+/** 관리자 대시보드: 자리·배너별 (하단 순환 바 + 글 안 쿠팡 배너) 오늘·7일·30일 노출·클릭. 표가 없거나(SQL 실행 전) 못 읽으면 오류를 던진다 — 화면이 안내 */
+export async function getBarStats(slots: readonly SlotLike[], now: Date = new Date()): Promise<BarStatRow[]> {
   const today = kstDay(now);
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
   const { data, error } = await supabase.from("site_bar_stats").select("bar_id, stat_day, shows, clicks").gte("stat_day", from).limit(5000);

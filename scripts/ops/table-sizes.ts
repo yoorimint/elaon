@@ -20,8 +20,9 @@ async function main() {
   const out: { table: string; rows: number; est: number; note: string }[] = [];
   for (const table of TABLES) {
     const head = await sb.from(table).select("*", { count: "exact", head: true });
-    if (head.error) {
-      out.push({ table, rows: -1, est: 0, note: `읽기 실패 (${head.error.code ?? head.error.message.slice(0, 40)})` });
+    // 없는 표는 head 요청이 오류 대신 count null 로 온다 (본문이 없어서) → 0줄로 착각하지 않게
+    if (head.error || head.count === null) {
+      out.push({ table, rows: -1, est: 0, note: head.error ? `읽기 실패 (${head.error.code ?? head.error.message.slice(0, 40)})` : "표 없음 또는 읽기 실패" });
       continue;
     }
     const rows = head.count ?? 0;

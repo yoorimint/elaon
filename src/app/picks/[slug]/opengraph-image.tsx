@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { getPickCategory } from "@/lib/picks";
+import { getPickCategory, livePickCount } from "@/lib/picks";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -30,7 +30,7 @@ async function loadFont(): Promise<ArrayBuffer | null> {
 export default async function CategoryOGImage({ params }: { params: { slug: string } }) {
   const cat = getPickCategory(params.slug);
   const fontData = await loadFont();
-  const totalItems = cat?.groups.reduce((s, g) => s + g.items.length, 0) ?? 0;
+  const totalItems = cat ? livePickCount(cat) : 0;
 
   return new ImageResponse(
     (

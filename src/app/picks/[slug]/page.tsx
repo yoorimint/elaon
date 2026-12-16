@@ -8,6 +8,8 @@ import { notFound } from "next/navigation";
 import {
   PICK_CATEGORIES,
   getPickCategory,
+  livePickCount,
+  displayOrder,
   pricingLabel,
   autoSlug,
   type PickItem,
@@ -20,6 +22,7 @@ import {
   collectionPageLd,
 } from "@/components/JsonLd";
 import { SiteLogo } from "@/components/SiteLogo";
+import { EndedBadge, EndedBox, pickVisit } from "@/components/PickEnded";
 
 const SITE = "https://www.eloan.kr";
 
@@ -100,21 +103,28 @@ function ItemCard({
     : {};
   const host = external ? hostname(item.url) : "";
   const slug = autoSlug(item);
+  const visit = pickVisit(item);
   return (
     <article className="relative rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-5 hover:border-brand transition">
       <a
-        href={item.url}
+        href={visit.href}
         {...linkProps}
-        aria-label={`${item.name} 바로가기`}
-        className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-full bg-brand text-white px-3 py-1.5 text-[12px] font-bold hover:bg-brand-dark hover:scale-105 transition shadow-sm whitespace-nowrap"
+        aria-label={`${item.name} ${visit.label}`}
+        className={
+          "absolute top-3 right-3 z-10 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-bold hover:scale-105 transition shadow-sm whitespace-nowrap " +
+          (item.ended
+            ? "bg-neutral-500 text-white hover:bg-neutral-600"
+            : "bg-brand text-white hover:bg-brand-dark")
+        }
       >
-        바로가기
+        {visit.label}
         <span className="text-[10px]">{external ? "↗" : "→"}</span>
       </a>
 
       <header className="mb-2.5 pr-24 flex items-start gap-3">
         <SiteLogo
           host={host}
+          src={item.logoUrl}
           alt={`${item.name} 로고`}
           size={44}
           className="shrink-0 w-11 h-11 rounded-lg bg-neutral-100 dark:bg-neutral-900 p-1.5"
@@ -125,6 +135,7 @@ function ItemCard({
               {item.name}
             </h3>
             <PricingBadge item={item} />
+            <EndedBadge item={item} />
             {item.korean && (
               <span className="text-[10px] font-semibold rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 px-1.5 py-0.5">
                 KR
@@ -141,6 +152,7 @@ function ItemCard({
       </header>
 
       <div className="space-y-2.5 text-[13px] leading-relaxed">
+        <EndedBox item={item} />
         <p className="text-neutral-600 dark:text-neutral-400">{item.details}</p>
 
         {item.useCases.length > 0 && (
@@ -209,10 +221,10 @@ export default function PickCategoryPage({ params }: { params: Params }) {
   const cat = getPickCategory(params.slug);
   if (!cat) notFound();
 
-  const totalItems = cat.groups.reduce((s, g) => s + g.items.length, 0);
+  const totalItems = livePickCount(cat);
   const otherCats = PICK_CATEGORIES.filter((c) => c.slug !== cat.slug);
   const pageUrl = `${SITE}/picks/${cat.slug}`;
-  const allItems = cat.groups.flatMap((g) => g.items);
+  const allItems = cat.groups.flatMap((g) => g.items).filter((it) => !it.ended); // 검색엔진용 목록에는 운영 중인 것만
 
   return (
     <>
@@ -335,7 +347,7 @@ export default function PickCategoryPage({ params }: { params: Params }) {
                 {g.title}
               </h2>
               <div className="space-y-3">
-                {g.items.map((it) => (
+                {displayOrder(g.items).map((it) => (
                   <ItemCard
                     key={it.url + it.name}
                     item={it}

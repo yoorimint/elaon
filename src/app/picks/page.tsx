@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PICK_CATEGORIES, HUB_FAQ, totalPickCount } from "@/lib/picks";
+import { PICK_CATEGORIES, HUB_FAQ, livePickCount, totalPickCount } from "@/lib/picks";
 import { CHECKLISTS } from "@/lib/checklists";
 import { COMPARISONS } from "@/lib/comparisons";
 import {
@@ -100,7 +100,7 @@ export default function PicksHubPage() {
           </h2>
           <div className="grid sm:grid-cols-2 gap-4">
             {PICK_CATEGORIES.map((cat) => {
-              const count = cat.groups.reduce((s, g) => s + g.items.length, 0);
+              const count = livePickCount(cat);
               return (
                 <Link
                   key={cat.slug}

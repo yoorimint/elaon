@@ -30,7 +30,10 @@ export async function checkGemini(secrets: Secrets): Promise<CheckResult> {
 //  3) 성공한 모델을 기억해 다음 호출부터 먼저 쓴다.
 // 특정 모델을 강제하려면 환경변수 GEMINI_MODEL.
 
-const DEFAULT_CANDIDATES = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const DEFAULT_CANDIDATES = ["gemini-3.5-flash", "gemini-3.5-flash-lite"];
+// 목록에는 나오지만 실제로는 못 쓰는 모델 → 후보에서 뺀다 (매 호출 404 로 한 번씩 헛걸음하지 않게).
+// 12/16 진단: gemini-2.5-flash 는 "no longer available to new users" 404.
+const RETIRED_MODELS = new Set(["gemini-2.5-flash"]);
 const MAX_RETRY_WAIT_MS = 60_000; // "N초 후 재시도" 안내를 따를 최대 대기
 const RETRIES_PER_MODEL = 2;
 const OVERLOAD_WAITS_MS = [15_000, 30_000]; // 503 "high demand"(일시적) 재시도 간격 (대신할 모델이 없을 때만)
@@ -64,7 +67,7 @@ export function resetGeminiRunState(): void {
   overloadCount = 0;
 }
 
-type ModelInfo = { name?: string; supportedGenerationMethods?: string[] };
+export type ModelInfo = { name?: string; supportedGenerationMethods?: string[] };
 
 // "models/gemini-3.8-flash" → { v:[3,8], lite:false }. preview·exp·pro·날짜 변형은 제외
 function parseFlash(name: string): { v: number[]; lite: boolean } | null {
@@ -80,29 +83,34 @@ function compareVersion(a: number[], b: number[]): number {
   return 0;
 }
 
+/** 모델 목록 → 후보 순서: 정식 flash 최신순 → flash-lite 최신순. 종료된 모델(RETIRED_MODELS)은 뺀다 */
+export function pickCandidates(models: ModelInfo[]): string[] {
+  const found: { id: string; v: number[]; lite: boolean }[] = [];
+  for (const m of models) {
+    if (!m.name || !m.supportedGenerationMethods?.includes("generateContent")) continue;
+    const f = parseFlash(m.name);
+    const id = m.name.slice("models/".length);
+    if (f && !RETIRED_MODELS.has(id)) found.push({ id, ...f });
+  }
+  found.sort((a, b) => Number(a.lite) - Number(b.lite) || compareVersion(b.v, a.v));
+  return found.map((f) => f.id);
+}
+
 export async function resolveGeminiModels(secrets: Secrets): Promise<string[]> {
   if (process.env.GEMINI_MODEL) return [process.env.GEMINI_MODEL];
   if (candidates) return candidates;
   const key = secrets.GEMINI_API_KEY;
   if (!key) throw new Error("Gemini 키 미등록");
 
-  const found: { id: string; v: number[]; lite: boolean }[] = [];
+  let listed: ModelInfo[] = [];
   try {
     const res = await fetch(`${HOST}/models?pageSize=1000&key=${encodeURIComponent(key)}`);
-    if (res.ok) {
-      const json = (await res.json()) as { models?: ModelInfo[] };
-      for (const m of json.models ?? []) {
-        if (!m.name || !m.supportedGenerationMethods?.includes("generateContent")) continue;
-        const f = parseFlash(m.name);
-        if (f) found.push({ id: m.name.slice("models/".length), ...f });
-      }
-    }
+    if (res.ok) listed = ((await res.json()) as { models?: ModelInfo[] }).models ?? [];
   } catch {
     // 목록 조회 실패 → 기본 후보 사용
   }
-  // flash 최신순 → flash-lite 최신순
-  found.sort((a, b) => Number(a.lite) - Number(b.lite) || compareVersion(b.v, a.v));
-  candidates = found.length ? found.map((f) => f.id) : DEFAULT_CANDIDATES;
+  const picked = pickCandidates(listed);
+  candidates = picked.length ? picked : DEFAULT_CANDIDATES;
   console.log(`  (Gemini 후보 모델: ${candidates.join(", ")})`);
   return candidates;
 }

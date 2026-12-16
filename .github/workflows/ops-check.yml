@@ -344,6 +344,15 @@ jobs:
           path: logo-out/
           retention-days: 3
 
+      # 주소모음 방문 집계 — 커밋 메시지에 '주소모음통계'. 최근 30일 방문 기록(site_visits, 하루 첫 화면)에서
+      # /picks 로 들어온 방문 수·분류별·페이지별·유입 도메인만 찍는다 (방문자 id·IP 는 안 찍음).
+      - name: 주소모음 방문 집계
+        if: contains(github.event.head_commit.message, '주소모음통계')
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 -I scripts/ops/picks-visits.py  # 1000줄씩 나눠 읽음
+
       - name: 하단 배너 집계
         if: contains(github.event.head_commit.message, '배너집계')
         env:

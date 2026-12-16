@@ -8,6 +8,8 @@ import {
   listHubs,
   getHub,
   hubMeta,
+  pickPageType,
+  type PickPageType,
   getPickCategory,
   pricingLabel,
   autoSlug,
@@ -38,7 +40,7 @@ export function generateMetadata({ params }: { params: Params }): Metadata {
   const entry = getHub(params.slug, params.hub);
   if (!entry) return { title: "주소모음 — 페이지를 찾을 수 없습니다" };
   const url = `${SITE}/picks/${params.slug}/${params.hub}`;
-  const { title, description } = hubMeta(entry.item);
+  const { title, description } = hubMeta(entry.item, params.slug);
   return {
     title,
     description,
@@ -350,10 +352,13 @@ function HubBody({
 function RichDetailBody({
   item,
   detail,
+  pageType,
 }: {
   item: PickItem;
   detail: DetailContent;
+  pageType: PickPageType;
 }) {
+  const isPublic = pageType !== "tool"; // 공공 신청·조회 사이트는 "가격 플랜" 대신 "이용 비용"
   return (
     <>
       <HeroSection item={item} />
@@ -392,7 +397,7 @@ function RichDetailBody({
       {detail.pricingPlans && detail.pricingPlans.length > 0 && (
         <section className="mb-10">
           <h2 className="text-xl font-bold mb-4 text-neutral-800 dark:text-neutral-200 border-l-4 border-brand pl-3">
-            💰 가격 플랜 비교
+            {isPublic ? "💰 이용 비용" : "💰 가격 플랜 비교"}
           </h2>
           <div className="grid sm:grid-cols-3 gap-3">
             {detail.pricingPlans.map((p, i) => (
@@ -592,7 +597,7 @@ function RelatedItemsSection({
   return (
     <section className="mb-10">
       <h2 className="text-xl font-bold mb-1 text-neutral-800 dark:text-neutral-200 border-l-4 border-brand pl-3">
-        🔗 같은 카테고리의 다른 도구
+        🔗 같은 분류의 다른 사이트
       </h2>
       <p className="mb-4 text-[13px] text-neutral-500 pl-4">
         {groupTitle}
@@ -737,7 +742,7 @@ export default function HubPage({ params }: { params: Params }) {
         {hasSub ? (
           <HubBody item={item} subItems={subItems} />
         ) : hasDetail && detail ? (
-          <RichDetailBody item={item} detail={detail} />
+          <RichDetailBody item={item} detail={detail} pageType={pickPageType(item, cat.slug)} />
         ) : (
           <BasicDetailBody item={item} category={cat} />
         )}

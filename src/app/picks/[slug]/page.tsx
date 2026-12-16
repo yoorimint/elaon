@@ -4,6 +4,7 @@ import { middleSectionIndex } from "@/lib/inline-banner-plan";
 import { ShopLatestLinks } from "@/components/ShopLatestLinks";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { domainToUnicode } from "node:url"; // 한글 도메인(xn--...)을 읽을 수 있는 글자로 표시
 import { notFound } from "next/navigation";
 import {
   PICK_CATEGORIES,
@@ -142,7 +143,7 @@ function ItemCard({
               </span>
             )}
             {external && (
-              <span className="text-[11px] text-neutral-400">{host}</span>
+              <span className="text-[11px] text-neutral-400">{domainToUnicode(host)}</span>
             )}
           </div>
           <p className="mt-1.5 text-[14px] font-medium text-neutral-700 dark:text-neutral-300 leading-snug">

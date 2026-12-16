@@ -1,6 +1,7 @@
 import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { domainToUnicode } from "node:url"; // 한글 도메인(xn--...)을 읽을 수 있는 글자로 표시
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import {
@@ -247,7 +248,7 @@ function SiteInfoBox({ item }: { item: PickItem }) {
             {...itemLinkProps}
             className="shrink-0 inline-flex items-center gap-1 rounded-full border border-brand text-brand bg-white dark:bg-neutral-950 px-3.5 py-1.5 text-sm font-semibold hover:bg-brand hover:text-white transition"
           >
-            {host} ↗
+            {domainToUnicode(host)} ↗
           </a>
         )}
       </div>

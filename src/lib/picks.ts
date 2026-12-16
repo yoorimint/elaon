@@ -63,7 +63,8 @@ export type PickItem = {
 //   tool   — 일반 서비스·앱: 가격에 따라 "무료로 어디까지?" / "요금은 얼마?" 같은 질문형 (hubMeta)
 //   apply  — 공공 신청형(지원금·환급·법률상담 등): "신청 방법·대상·문의처 — 이용 안내"
 //   lookup — 공식 조회형(통계·법령·공시·병원 정보 등): "이용 방법·조회 안내 — 공식 사이트"
-export type PickPageType = "tool" | "apply" | "lookup";
+// tool: 도구·서비스(가격 틀), apply: 공공 신청 창구, lookup: 공공 조회 사이트, exchange: 국내 가상자산 거래소(수수료 틀)
+export type PickPageType = "tool" | "apply" | "lookup" | "exchange";
 
 // 서비스 종료 안내 — 목록·상세 화면에 "서비스 종료" 배지와 안내문으로 표시된다.
 export type EndedNotice = {
@@ -15645,6 +15646,7 @@ const COIN: PickCategory = {
           korean: true,
           imageUrl: "https://static.upbit.com/upbit-pc/seo/upbit_facebook.png",
           hubSlug: "upbit",
+          pageType: "exchange", // 국내 거래소 — 수수료 제목 틀
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (API 한도 '분당 1만 회' 오류 → 시세 API 초당 10회, '점유율 70%+·압도적' → 2026년 8월 평균 약 68%, 2025년 11월 해킹·FIU 제재와 1심 취소 판결·네이버파이낸셜 합병 추진 추가, 빗썸 은행(KB국민은행)·코빗 정보·근거 없는 스테이킹 수익률·'2025+ 양도세' 오류 삭제)
           detailContent: {
             longIntro: [
@@ -15756,6 +15758,7 @@ const COIN: PickCategory = {
           founded: "2014",
           korean: true,
           hubSlug: "bithumb",
+          pageType: "exchange", // 국내 거래소 — 수수료 제목 틀
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (은행 'NH농협' 오류 → 2025년 3월부터 KB국민은행, 수수료 '0.04%' → 기본 0.25%·쿠폰 0.04%, 원화마켓 488개·점유율 28.95% 반영, 2026년 2월 비트코인 오지급 사고·FIU 제재와 집행정지 추가, 근거 없는 '선행 상장·1~7일 빠름'·스테이킹 수익률·'2025+ 양도세' 삭제)
           detailContent: {
             longIntro: [
@@ -15868,6 +15871,7 @@ const COIN: PickCategory = {
           founded: "2013",
           korean: true,
           hubSlug: "korbit",
+          pageType: "exchange", // 국내 거래소 — 수수료 제목 틀
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 ('신한금융 인수' 오류 → 미래에셋 인수·디지털엑스 이름·주소 변경, 수수료 1년 면제, 실명계좌 계약 상황, 가상자산 과세 2029년 유예, 근거 없는 순위·수익률·'1티어' 삭제)
           detailContent: {
             longIntro: [
@@ -25467,6 +25471,8 @@ const LAW: PickCategory = {
           founded: "2014",
           korean: true,
           hubSlug: "lawtalk",
+          pageType: "tool", // 민간 변호사 상담 앱 — 법률 분류 기본(공공 조회 틀)이 아니라 일반 서비스 틀
+          seoTitle: "로톡 무료로 어디까지? 상담료·변호사 찾기·대안", // 국내 앱이라 일반 틀의 "한국 결제"는 뺀다
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -28314,6 +28320,13 @@ export function hubMeta(item: PickItem, categorySlug = ""): { title: string; des
     return {
       title: item.seoTitle ?? `${item.name} 신청 방법·대상·문의처 — ${year} 이용 안내`,
       description: `${item.name} 이용 안내 — ${item.blurb} 누가 이용할 수 있는지, 신청 방법과 순서, 자주 묻는 질문, 비슷한 공공 서비스(${alt})까지 정리.`,
+    };
+  }
+  if (type === "exchange") {
+    // 거래소는 쓰는 것 자체는 무료라도 거래 수수료가 있다 — "무료 사용법" 대신 수수료·입금 은행·주의사항을 묻는 제목
+    return {
+      title: item.seoTitle ?? `${item.name} 수수료·입금 방법·주의사항 — ${year}`,
+      description: `${item.name} 수수료: ${priceAnswer(item)}. ${item.blurb} ${contentSummary(item)}`.trim(),
     };
   }
   if (type === "lookup") {

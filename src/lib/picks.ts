@@ -101,7 +101,7 @@ const AI: PickCategory = {
     "ChatGPT, Claude, Gemini, Midjourney, Suno 등 한국에서 가입·결제·이용이 가능한 AI 도구를 글쓰기·이미지·영상·음성·코딩·번역 카테고리로 나눠 정리했습니다.",
     "각 항목에는 한 줄 요약, 자세한 설명, 사용 시나리오, 가격 정보, 같은 카테고리의 대안 서비스를 함께 표기했습니다.",
     "용도별 대표 서비스를 보면 챗봇은 ChatGPT 와 Claude, 검색은 Perplexity, 이미지는 ChatGPT 내장 DALL·E 3 와 Midjourney, 영상은 Runway, 음악은 Suno, 음성 합성은 ElevenLabs, 한국어 받아쓰기는 네이버 클로바노트, 코딩은 Cursor 와 Claude Code, 번역은 DeepL 입니다.",
-    "2026년 12월에는 슬라이드·문서를 만들어 주는 Genspark, AI 브라우저 Perplexity Comet, 한국산 요약 AI Readray(구 릴리스AI), 구글의 에이전트 개발 도구 Antigravity, 말로 웹앱을 만드는 Lovable 을 새로 실었습니다. 서비스를 끝낸 OpenAI Sora 는 지우지 않고 '서비스 종료' 로 표시했고, NotebookLM 은 바뀐 이름(Gemini Notebook)으로 고쳤습니다.",
+    "2026년 12월에는 슬라이드·문서를 만들어 주는 Genspark, AI 브라우저 Perplexity Comet, 한국산 요약 AI Readray(구 릴리스AI), 구글의 에이전트 개발 도구 Antigravity, 말로 웹앱을 만드는 Lovable 을 새로 실었습니다. 2026년 4월 서비스를 끝낸 OpenAI Sora 에는 '서비스 종료' 표시를 붙였고, NotebookLM 은 바뀐 이름(Gemini Notebook)으로 고쳤습니다.",
     "AI 서비스 무료 플랜은 입력 데이터를 학습에 사용하는 경우가 많습니다. 회사 기밀, 고객 개인정보, 미공개 재무 자료는 가명화 후 입력하거나 Team·Enterprise 플랜의 학습 거부 옵션을 활성화해야 합니다.",
   ],
   selectionCriteria: [
@@ -6527,6 +6527,7 @@ const MONEY: PickCategory = {
           founded: "2024",
           korean: true,
           hubSlug: "silson24",
+          logoUrl: "/img/picks/silson24.png", // 공식 favicon 96px — 한국 서버에서 받음, 해외 접속 차단
           detailContent: {
             longIntro: [
               "실손24 는 금융위원회가 추진한 실손의료보험 청구 전산화에 따라 만들어진 청구 서비스로, 보험개발원이 전송대행기관으로서 운영합니다. 그동안 실손보험금을 받으려면 병원에서 영수증과 세부내역서를 종이로 떼어 사진을 찍어 보내야 했는데, 실손24 에서 청구하면 병원·약국이 필요한 서류를 보험사로 직접 전자 전송합니다.",
@@ -9966,6 +9967,7 @@ const MONEY: PickCategory = {
           founded: "2023",
           korean: true,
           hubSlug: "sbiz24",
+          logoUrl: "/img/picks/sbiz24.png", // 공식 로고의 P 문양 부분 (apple-touch-icon 은 404)
           detailContent: {
             longIntro: [
               "소상공인24 는 소상공인시장진흥공단(소진공) 이 운영하는 소상공인 지원사업 통합 플랫폼입니다. 사업마다 따로 있던 관리 시스템을 하나로 모아, 지원사업 공고 확인부터 신청·접수, 전자약정까지 한 채널에서 처리하도록 만든 것이 특징입니다. 2023년 4월 16개 지원사업으로 시작했고, 2024년에는 27개 사업으로 늘었습니다.",
@@ -10694,6 +10696,7 @@ const MONEY: PickCategory = {
           founded: "2024",
           korean: true,
           hubSlug: "k-pass",
+          logoUrl: "/img/picks/k-pass.png", // 공식 로고(모두의카드) — 한국 서버에서 받음, 해외 접속 차단
           detailContent: {
             longIntro: [
               "K-패스는 국토교통부 대도시권광역교통위원회가 2024년 5월 1일 시작한 대중교통비 환급 제도입니다. 이전의 알뜰교통카드를 바꾼 것으로, 월 15회 이상 대중교통을 타면 이동 거리와 관계없이 쓴 교통비의 일정 비율(20~53.3%)을 다음 달에 돌려받습니다. 2026년 7월 29일 기준 가입자는 600만 명을 넘었습니다.",
@@ -18773,6 +18776,7 @@ const COIN: PickCategory = {
           founded: "2025",
           korean: true,
           hubSlug: "nextrade",
+          logoUrl: "/img/picks/nextrade.png", // 공식 /images/favicon.ico (256px)
           detailContent: {
             longIntro: [
               "넥스트레이드(NXT) 는 자본시장법에 따른 국내 첫 대체거래소(ATS) 입니다. 2022년 11월 법인을 세웠고 2023년 7월 예비인가를 받았으며, 금융위원회가 2025년 2월 5일 투자중개업 본인가를 의결한 뒤 2025년 3월 4일 문을 열었습니다. 출범 첫 주 10개 종목으로 시작해 몇 주에 걸쳐 거래 종목을 늘렸습니다.",
@@ -23448,6 +23452,7 @@ const STUDY: PickCategory = {
           founded: "2020",
           korean: true,
           hubSlug: "digital-baeumteo",
+          logoUrl: "/img/picks/digital-baeumteo.png", // 공식 하단 로고의 문양 부분 (favicon 은 16px 뿐)
           detailContent: {
             longIntro: [
               "디지털배움터는 과학기술정보통신부와 한국지능정보사회진흥원(NIA) 이 2020년 시작한 국민 디지털 역량 교육 사업입니다. 첫해에는 전국 215개 지자체가 참여해 1,076곳의 배움터에서 약 42만 8천 명을 교육했습니다. 디지털배움터.kr 은 이 교육을 찾고 신청하는 공식 사이트입니다.",

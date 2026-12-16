@@ -189,9 +189,11 @@ function HeroSection({ item }: { item: PickItem }) {
             <h1 className="text-2xl sm:text-3xl font-bold leading-tight">
               {item.name}
             </h1>
-            <span className="text-[12px] font-semibold rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5">
-              {pricingLabel(item.pricing)}
-            </span>
+            {!item.ended && (
+              <span className="text-[12px] font-semibold rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5">
+                {pricingLabel(item.pricing)}
+              </span>
+            )}
             {item.korean && (
               <span className="text-[12px] font-semibold rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 px-2 py-0.5">
                 KR

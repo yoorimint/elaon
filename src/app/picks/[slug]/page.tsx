@@ -76,6 +76,7 @@ function hostname(url: string): string {
 }
 
 function PricingBadge({ item }: { item: PickItem }) {
+  if (item.ended) return null; // 종료된 서비스는 요금 배지 대신 "서비스 종료" 배지만
   const color =
     item.pricing === "free"
       ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
@@ -209,7 +210,9 @@ function ItemCard({
           <span>
             {item.subItems && item.subItems.length > 0
               ? `📋 신청 가능 항목 ${item.subItems.length}가지 보기`
-              : "📖 자세히 보기 — 미리보기·가격·시작 가이드"}
+              : item.ended
+                ? "📖 종료 일정·대체 서비스 보기"
+                : "📖 자세히 보기 — 미리보기·가격·시작 가이드"}
           </span>
           <span>→</span>
         </Link>

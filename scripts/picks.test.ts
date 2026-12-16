@@ -32,6 +32,7 @@ import { pickVisit } from "@/components/PickEnded";
 import { changedPaths, pickPageFingerprints } from "./ops/picks-indexnow";
 import { COMPARISONS } from "@/lib/comparisons";
 import { CHECKLISTS } from "@/lib/checklists";
+import { comparisonLengthIssues, pickLengthIssues } from "./content-length";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -312,6 +313,17 @@ test("사실 재확인을 마친 항목·비교 글에는 근거 없는 순위·
   for (const c of COMPARISONS.filter((x) => x.updatedAt >= "2026-12-16")) {
     assert.doesNotMatch(JSON.stringify(c), UNSUPPORTED_CLAIMS, c.slug);
   }
+});
+
+test("오늘 이후 쓰거나 다시 쓴 글은 기존 양식 길이를 넘지 않는다 (통글 방지)", () => {
+  const problems: string[] = [];
+  for (const it of allItems().filter((x) => x.updatedAt)) {
+    for (const p of pickLengthIssues(it)) problems.push(`${it.name} ${p}`);
+  }
+  for (const c of COMPARISONS.filter((x) => x.updatedAt >= "2026-12-16")) {
+    for (const p of comparisonLengthIssues(c)) problems.push(`${c.slug} ${p}`);
+  }
+  assert.equal(problems.length, 0, `길이 초과 ${problems.length}곳:\n` + problems.slice(0, 40).join("\n"));
 });
 
 console.log("NotebookLM 이름 변경");

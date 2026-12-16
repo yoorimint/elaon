@@ -13,6 +13,7 @@ import {
   type PickPageType,
   getPickCategory,
   pricingLabel,
+  displayName,
   autoSlug,
   type SubItem,
   type DetailContent,
@@ -178,7 +179,7 @@ function HeroSection({ item }: { item: PickItem }) {
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-baseline gap-2 mb-2">
             <h1 className="text-2xl sm:text-3xl font-bold leading-tight">
-              {item.name}
+              {displayName(item)}
             </h1>
             {!item.ended && (
               <span className="text-[12px] font-semibold rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5">

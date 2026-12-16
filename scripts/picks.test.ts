@@ -22,6 +22,7 @@ import {
   HUB_FAQ,
   listHubs,
   pickPageType,
+  displayName,
   livePickCount,
   totalPickCount,
   type PickCategory,
@@ -213,6 +214,28 @@ test("영어 이름 서비스는 검색 제목·설명에 한글 이름을 앞�
     assert.doesNotMatch(name, /\(/, `${name}: 이름에 괄호가 있으면 "소라 (Sora (OpenAI))"처럼 겹친다`);
     // seoTitle 로 직접 쓴 제목도 한글 이름을 빠뜨리지 않는다
     assert.ok(hubMeta(e.item, e.categorySlug).title.includes(koName), `${name}: 제목에 ${koName} 없음`);
+  }
+});
+
+test("비교 글 검색 제목에도 연결된 주소모음 항목의 한글 이름을 쓴다 (예: 챗GPT vs 클로드)", () => {
+  const hubs = new Map(listHubs().map((e) => [`${e.categorySlug}/${e.hubSlug}`, e.item]));
+  for (const c of COMPARISONS) {
+    for (const side of [c.a, c.b]) {
+      const ko = side.pickRef && hubs.get(`${side.pickRef.category}/${side.pickRef.hub}`)?.koName;
+      if (ko) assert.ok(c.metaTitle.includes(ko), `${c.slug}: 검색 제목에 ${ko} 없음`);
+      if (ko) assert.ok(c.title.includes(ko), `${c.slug}: 페이지 큰 제목에 ${ko} 없음`);
+    }
+  }
+});
+
+test("한글 이름이 있는 상세 페이지는 큰 제목·첫 문단에도 한글 이름이 보인다 (검색어와 화면 일치)", () => {
+  assert.equal(displayName(item({ name: "Claude", koName: "클로드" })), "Claude (클로드)");
+  for (const e of listHubs()) {
+    const { koName, detailContent, details, name } = e.item;
+    if (!koName) continue;
+    const first = detailContent?.longIntro[0] ?? details;
+    // "퍼플렉시티 코멧"처럼 여러 단어면 그중 하나("코멧")만 있어도 된다
+    assert.ok(koName.split(" ").some((w) => first.includes(w)), `${name}: 첫 문단에 ${koName} 없음`);
   }
 });
 

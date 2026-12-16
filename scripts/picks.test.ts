@@ -33,7 +33,7 @@ import {
 } from "@/lib/picks";
 import { logoCandidates } from "@/components/SiteLogo";
 import { pickVisit } from "@/components/PickEnded";
-import { changedPaths, pickPageFingerprints } from "./ops/picks-indexnow";
+import { changedPaths, pickPageFingerprints, PREV_FILES } from "./ops/picks-indexnow";
 import { demandOf } from "./ops/build-search-demand";
 import { SEARCH_DEMAND } from "@/lib/picks-search-demand";
 import { COMPARISONS } from "@/lib/comparisons";
@@ -554,6 +554,20 @@ test("국내 서비스(한글 이름) 제목·설명에 '한국어 지원'을 �
     const m = hubMeta(h.item, h.categorySlug);
     assert.ok(!m.title.includes("한국어 지원") && !m.description.includes("한국어 지원"), `${h.hubSlug}: ${m.title}`);
   }
+});
+
+test("IndexNow 알림이 옛 버전을 불러올 수 있다: 데이터 파일의 상대 import 는 모두 꺼내는 목록(PREV_FILES)에 있다", () => {
+  // 12/16: picks.ts 가 picks-search-demand.ts 를 import 하자 옛 버전 불러오기가 실패해 한능검 알림이 빠짐
+  const missing: string[] = [];
+  for (const rel of ["src/lib/picks.ts", "src/lib/comparisons.ts", "src/lib/checklists.ts"]) {
+    const src = readFileSync(rel, "utf8");
+    for (const m of src.matchAll(/^import[^;]*?from\s+"(\.{1,2}\/[^"]+)"/gm)) {
+      const dep = join(rel, "..", m[1]) + ".ts";
+      if (!PREV_FILES.includes(dep)) missing.push(`${rel} → ${dep}`);
+    }
+    assert.ok(!/from\s+"@\//.test(src), `${rel}: @/ 경로 import 는 옛 버전에서 못 불러옴`);
+  }
+  assert.deepEqual(missing, []);
 });
 
 console.log(`\n주소모음 테스트 ${passed}개 통과`);

@@ -2,12 +2,14 @@
 // 구글은 IndexNow 를 받지 않으므로 사이트맵 lastmod(실제 수정일)로 알린다 — src/lib/picks-dates.ts
 //
 // 비교 방법: 직전 커밋(HEAD~1)의 데이터 파일과 지금 파일을 각각 불러와 페이지마다 "지문"(내용 JSON)을 만들고,
-// 지문이 달라진 주소만 보낸다. 데이터 파일(picks·comparisons·checklists)은 다른 파일을 import 하지 않아
-// 옛 버전도 따로 꺼내 그대로 불러올 수 있다.
+// 지문이 달라진 주소만 보낸다. 옛 버전은 데이터 파일과 그 파일이 import 하는 파일(DATA_DEPS)만 꺼내 불러온다.
+//   12/16: picks.ts 가 picks-search-demand.ts 를 import 하게 되자 옛 버전을 못 불러 알림이 통째로 빠짐 →
+//   데이터 파일에 상대 경로 import 를 더하면 DATA_DEPS 에도 넣는다 (scripts/picks.test.ts 가 검사).
 //
 // 실행 (deploy.yml 의 마지막 단계, checkout fetch-depth: 2 필요):
 //   npx tsx --tsconfig tsconfig.json scripts/ops/picks-indexnow.ts          → 바뀐 주소 출력 + 전송
 //   npx tsx --tsconfig tsconfig.json scripts/ops/picks-indexnow.ts --dry    → 출력만
+//   … picks-indexnow.ts --since <커밋>                                      → 그 커밋 이후 바뀐 것 (빠진 알림 다시 보내기)
 // 로그는 공개 저장소에 남으므로 공개 주소(경로)와 응답 코드만 찍는다.
 
 import { execFileSync } from "node:child_process";
@@ -61,6 +63,9 @@ const DATA_FILES = {
   comparisons: "src/lib/comparisons.ts",
   checklists: "src/lib/checklists.ts",
 } as const;
+// 데이터 파일이 import 하는 파일 — 옛 커밋에 없으면(아직 안 생겼던 때) 건너뛴다
+export const DATA_DEPS = ["src/lib/picks-search-demand.ts"] as const;
+export const PREV_FILES: readonly string[] = [...Object.values(DATA_FILES), ...DATA_DEPS];
 
 async function loadSources(dir: string): Promise<PickSources> {
   const load = (rel: string) => import(pathToFileURL(resolve(dir, rel)).href);
@@ -75,22 +80,32 @@ async function loadSources(dir: string): Promise<PickSources> {
 // 직전 커밋의 데이터 파일을 임시 폴더에 꺼낸다. 꺼낼 수 없으면(얕은 clone 등) null
 function checkoutPrevious(rev: string): string | null {
   const dir = mkdtempSync(join(tmpdir(), "picks-prev-"));
+  const copy = (rel: string) => {
+    const body = execFileSync("git", ["show", `${rev}:${rel}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const out = join(dir, rel);
+    execFileSync("mkdir", ["-p", join(out, "..")]);
+    writeFileSync(out, body);
+  };
   try {
-    for (const rel of Object.values(DATA_FILES)) {
-      const body = execFileSync("git", ["show", `${rev}:${rel}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-      const out = join(dir, rel);
-      execFileSync("mkdir", ["-p", join(out, "..")]);
-      writeFileSync(out, body);
-    }
-    return dir;
+    for (const rel of Object.values(DATA_FILES)) copy(rel);
   } catch {
     return null;
   }
+  for (const rel of DATA_DEPS) {
+    try {
+      copy(rel);
+    } catch {
+      // 그 커밋에는 아직 없던 파일
+    }
+  }
+  return dir;
 }
 
 async function main() {
   const dry = process.argv.includes("--dry");
-  const prevDir = checkoutPrevious("HEAD~1");
+  // --since <커밋>: 알림이 빠진 배포를 나중에 다시 보낼 때 (기본은 직전 커밋)
+  const since = process.argv.includes("--since") ? process.argv[process.argv.indexOf("--since") + 1] : "HEAD~1";
+  const prevDir = checkoutPrevious(since);
   if (!prevDir) {
     // 전체를 다 보내면 검색엔진이 스팸으로 볼 수 있으므로, 비교할 수 없으면 아무것도 보내지 않는다
     console.log("직전 커밋을 꺼낼 수 없어 건너뜀 (checkout fetch-depth: 2 확인)");

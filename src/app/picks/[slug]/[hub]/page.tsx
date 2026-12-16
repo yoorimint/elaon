@@ -1,6 +1,7 @@
 import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { domainToUnicode } from "node:url"; // 한글 도메인(xn--...)을 읽을 수 있는 글자로 표시
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import {
@@ -22,6 +23,7 @@ import {
   faqLd,
 } from "@/components/JsonLd";
 import { SiteLogo } from "@/components/SiteLogo";
+import { EndedBadge, EndedBox, pickVisit } from "@/components/PickEnded";
 
 const SITE = "https://www.eloan.kr";
 
@@ -156,6 +158,7 @@ function HeroSection({ item }: { item: PickItem }) {
     ? { target: "_blank", rel: "noopener noreferrer nofollow" as const }
     : {};
   const host = itemExternal ? hostname(item.url) : "";
+  const visit = pickVisit(item);
   return (
     <>
       {item.imageUrl && (
@@ -175,6 +178,7 @@ function HeroSection({ item }: { item: PickItem }) {
         {host && (
           <SiteLogo
             host={host}
+            src={item.logoUrl}
             alt={`${item.name} 로고`}
             size={80}
             className="shrink-0 w-20 h-20 rounded-2xl bg-neutral-100 dark:bg-neutral-900 p-3"
@@ -185,25 +189,36 @@ function HeroSection({ item }: { item: PickItem }) {
             <h1 className="text-2xl sm:text-3xl font-bold leading-tight">
               {item.name}
             </h1>
-            <span className="text-[12px] font-semibold rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5">
-              {pricingLabel(item.pricing)}
-            </span>
+            {!item.ended && (
+              <span className="text-[12px] font-semibold rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5">
+                {pricingLabel(item.pricing)}
+              </span>
+            )}
             {item.korean && (
               <span className="text-[12px] font-semibold rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 px-2 py-0.5">
                 KR
               </span>
             )}
+            <EndedBadge item={item} large />
           </div>
           <p className="text-[15px] font-medium text-neutral-700 dark:text-neutral-300">
             {item.blurb}
           </p>
+          {item.ended && (
+            <div className="mt-3">
+              <EndedBox item={item} />
+            </div>
+          )}
           {itemExternal && (
             <a
-              href={item.url}
+              href={visit.href}
               {...itemLinkProps}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brand text-white px-5 py-2.5 text-sm font-bold hover:bg-brand-dark hover:scale-105 transition shadow-sm"
+              className={
+                "mt-4 inline-flex items-center gap-1.5 rounded-full text-white px-5 py-2.5 text-sm font-bold hover:scale-105 transition shadow-sm " +
+                (item.ended ? "bg-neutral-500 hover:bg-neutral-600" : "bg-brand hover:bg-brand-dark")
+              }
             >
-              {item.name} 바로가기 ↗
+              {item.name} {visit.label} ↗
             </a>
           )}
         </div>
@@ -231,11 +246,11 @@ function SiteInfoBox({ item }: { item: PickItem }) {
         </div>
         {itemExternal && (
           <a
-            href={item.url}
+            href={pickVisit(item).href}
             {...itemLinkProps}
             className="shrink-0 inline-flex items-center gap-1 rounded-full border border-brand text-brand bg-white dark:bg-neutral-950 px-3.5 py-1.5 text-sm font-semibold hover:bg-brand hover:text-white transition"
           >
-            {host} ↗
+            {domainToUnicode(host)} ↗
           </a>
         )}
       </div>
@@ -580,7 +595,7 @@ function RelatedItemsSection({
   let groupTitle = "";
   for (const g of category.groups) {
     if (g.items.includes(item)) {
-      related = g.items.filter((i) => i !== item).slice(0, 6);
+      related = g.items.filter((i) => i !== item && !i.ended).slice(0, 6);
       groupTitle = g.title;
       break;
     }
@@ -607,6 +622,7 @@ function RelatedItemsSection({
               {rHost && (
                 <SiteLogo
                   host={rHost}
+                  src={r.logoUrl}
                   alt=""
                   size={36}
                   className="shrink-0 w-9 h-9 rounded-lg bg-neutral-100 dark:bg-neutral-900 p-1"

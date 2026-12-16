@@ -353,6 +353,24 @@ jobs:
           SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python3 -I scripts/ops/picks-visits.py  # 1000줄씩 나눠 읽음
 
+      # 주소모음 검색량 — 커밋 메시지에 '검색량'. 상세 페이지마다 네이버 연관 검색어·월간 검색수(검색광고 API 키워드 도구).
+      # 검색 제목을 실제 많이 검색하는 말로 조합하려고. 키는 찍지 않고, 결과는 artifact(keyword-volume.json) 로 받는다.
+      - name: 주소모음 검색량
+        if: contains(github.event.head_commit.message, '검색량')
+        env:
+          NAVER_AD_CUSTOMER_ID: ${{ secrets.NAVER_AD_CUSTOMER_ID }}
+          NAVER_AD_ACCESS_LICENSE: ${{ secrets.NAVER_AD_ACCESS_LICENSE }}
+          NAVER_AD_SECRET_KEY: ${{ secrets.NAVER_AD_SECRET_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/keyword-volume.ts
+      - name: 검색량 결과 올리기
+        if: contains(github.event.head_commit.message, '검색량')
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyword-volume
+          path: ops-out/keyword-volume.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: 하단 배너 집계
         if: contains(github.event.head_commit.message, '배너집계')
         env:

@@ -216,6 +216,16 @@ test("영어 이름 서비스는 검색 제목·설명에 한글 이름을 앞�
   }
 });
 
+test("비교 글 검색 제목에도 연결된 주소모음 항목의 한글 이름을 쓴다 (예: 챗GPT vs 클로드)", () => {
+  const hubs = new Map(listHubs().map((e) => [`${e.categorySlug}/${e.hubSlug}`, e.item]));
+  for (const c of COMPARISONS) {
+    for (const side of [c.a, c.b]) {
+      const ko = side.pickRef && hubs.get(`${side.pickRef.category}/${side.pickRef.hub}`)?.koName;
+      if (ko) assert.ok(c.metaTitle.includes(ko), `${c.slug}: 검색 제목에 ${ko} 없음`);
+    }
+  }
+});
+
 console.log("검색 제목·설명 (SEO)");
 
 test("일반 서비스 제목은 가격에 따라 검색자의 질문으로 시작한다", () => {

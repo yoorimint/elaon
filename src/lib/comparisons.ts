@@ -72,7 +72,7 @@ const TODAY = "2026-05-15";
 const CHATGPT_VS_CLAUDE: Comparison = {
   slug: "chatgpt-vs-claude",
   title: "ChatGPT vs Claude 비교 — 가격·이미지·긴 문서·코딩 차이",
-  metaTitle: "ChatGPT vs Claude 비교 — 가격·기능 차이",
+  metaTitle: "챗GPT vs 클로드 (ChatGPT vs Claude) 비교 — 요금·기능 차이",
   shortTitle: "ChatGPT vs Claude",
   oneLiner: "기본 유료는 둘 다 월 $20, 이미지 생성은 ChatGPT, 긴 문서 입력은 Claude 가 앞섭니다.",
   headline: "싸게 시작하려면 ChatGPT Go(월 $8), 긴 문서는 Claude 무료부터.",
@@ -233,7 +233,7 @@ const fav = (domain: string) => `https://www.google.com/s2/favicons?domain=${dom
 const CHATGPT_VS_GEMINI: Comparison = {
   slug: "chatgpt-vs-gemini",
   title: "ChatGPT vs Gemini 비교 — 가격·구글 연동·긴 문서 차이",
-  metaTitle: "ChatGPT vs Gemini 비교 — 가격·기능 차이",
+  metaTitle: "챗GPT vs 제미나이 (ChatGPT vs Gemini) 비교 — 요금·구글 연동",
   shortTitle: "ChatGPT vs Gemini",
   oneLiner: "월 $20 급 가격은 비슷하고, Gmail·Docs 안에서 바로 쓰려면 Gemini 가 맞습니다.",
   headline: "구글 저장공간을 쓰고 있다면 Gemini 구독에 용량이 함께 들어 있습니다.",
@@ -316,7 +316,7 @@ const CHATGPT_VS_GEMINI: Comparison = {
 const CLAUDE_VS_GEMINI: Comparison = {
   slug: "claude-vs-gemini",
   title: "Claude vs Gemini 비교 — 가격·긴 문서·이미지·구글 연동",
-  metaTitle: "Claude vs Gemini 비교 — 가격·기능 차이",
+  metaTitle: "클로드 vs 제미나이 (Claude vs Gemini) 비교 — 요금·긴 문서",
   shortTitle: "Claude vs Gemini",
   oneLiner: "Gmail·Docs 안에서 쓰고 이미지도 만들려면 Gemini, 무료로 긴 문서를 넣으려면 Claude.",
   headline: "월 $20 급은 둘 다 1M 토큰이라, 구글 앱을 매일 쓰는지로 고르세요.",
@@ -399,7 +399,7 @@ const CLAUDE_VS_GEMINI: Comparison = {
 const MIDJOURNEY_VS_DALLE: Comparison = {
   slug: "midjourney-vs-dalle",
   title: "Midjourney vs DALL-E 비교 — ChatGPT 이미지 요금·무료",
-  metaTitle: "Midjourney vs DALL-E(ChatGPT 이미지) 비교",
+  metaTitle: "미드저니 vs 달리 (Midjourney vs DALL-E) 비교 — ChatGPT 이미지",
   shortTitle: "Midjourney vs DALL-E",
   oneLiner: "DALL-E 는 ChatGPT 이미지로 바뀌어 무료로도 쓰고, Midjourney 는 월 $10부터입니다.",
   headline: "ChatGPT 무료로 먼저 그려 보고, 많이 뽑으려면 Midjourney 를 결제하세요.",
@@ -479,7 +479,7 @@ const MIDJOURNEY_VS_DALLE: Comparison = {
 const CURSOR_VS_COPILOT: Comparison = {
   slug: "cursor-vs-copilot",
   title: "Cursor(Grok Build) vs Copilot 비교 — 요금·기능 차이",
-  metaTitle: "Cursor(Grok Build) vs GitHub Copilot 비교",
+  metaTitle: "커서 vs 깃허브 코파일럿 (Cursor·Grok Build vs Copilot) 비교",
   shortTitle: "Cursor(Grok Build) vs Copilot",
   oneLiner: "쓰던 에디터에 붙이려면 Copilot, 전용 AI 에디터를 원하면 Grok Build 입니다.",
   headline: "기존 Cursor Pro 구독은 바꾸지 않으면 외부 모델 포함 그대로 유지됩니다.",
@@ -561,7 +561,7 @@ const CURSOR_VS_COPILOT: Comparison = {
 const SUNO_VS_UDIO: Comparison = {
   slug: "suno-vs-udio",
   title: "Suno vs Udio 비교 — 다운로드·상업 이용·요금 차이",
-  metaTitle: "Suno vs Udio 비교 — 다운로드·상업 이용",
+  metaTitle: "수노 vs 유디오 (Suno vs Udio) 비교 — 다운로드·상업 이용",
   shortTitle: "Suno vs Udio",
   oneLiner: "곡을 내려받아 유튜브 등에 쓰려면 Suno 입니다. Udio 는 지금 다운로드가 막혀 있습니다.",
   headline: "Suno 는 유료 플랜 월 다운로드 한도 안에서 쓸 곡만 골라 받으세요.",
@@ -2434,7 +2434,7 @@ const DOCTORNOW_VS_GOODOC: Comparison = {
 const DEEPL_VS_PAPAGO: Comparison = {
   slug: "deepl-vs-papago",
   title: "DeepL vs 파파고 비교 — 무료 한도·문서 번역·요금 차이",
-  metaTitle: "DeepL vs 파파고 비교 — 무료 한도·문서 번역·요금 차이",
+  metaTitle: "딥엘 vs 파파고 (DeepL vs Papago) 비교 — 무료 한도·요금",
   shortTitle: "DeepL vs 파파고",
   oneLiner: "무료 문서 번역·한글 파일·여행 회화는 파파고, 다양한 언어·파일 형식은 DeepL이 강점입니다.",
   headline: "중요한 문장은 두 번역기에 넣고 뜻이 다른 부분만 원문과 대조하세요.",

@@ -15,7 +15,7 @@ import { MAX_PARAGRAPH_CHARS, STRUCTURAL, checkNumbers, evidenceTailCount, isNon
 import { rawParagraphs, sentencesOf, splitParagraphs } from "@/lib/paragraphs";
 import { fixHanja } from "./hanja";
 import { CLAUDE_MODEL } from "./providers/claude";
-import { StrongModelUnavailableError, geminiGenerate, shortError } from "./providers/gemini";
+import { StrongModelUnavailableError, geminiGenerate, pickCandidates, shortError } from "./providers/gemini";
 import { generate, resetRunState } from "./providers/llm";
 import type { ProductResearch } from "./research";
 import { COLUMN_GOALS, READABILITY, SECTION_GOALS, buildEvidence, rulesFor, validateColumn, writerJson, type WrittenPost } from "./writer";
@@ -1541,6 +1541,14 @@ async function main() {
         assert.equal(r.model, "gemini-3.6-flash");
         assert.deepEqual(calls, ["gemini-3.6-flash"]);
       }
+    });
+    // 12/16 진단: 2.5-flash 는 목록에 계속 나오지만 404 → 후보에서 아예 뺀다
+    await test("종료된 gemini-2.5-flash 는 후보에 없고, 순서는 flash 최신순 → lite 최신순", () => {
+      const gen = ["generateContent"];
+      const list = ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite", "gemini-3.8-flash"].map(
+        (id) => ({ name: `models/${id}`, supportedGenerationMethods: gen }),
+      );
+      assert.deepEqual(pickCandidates(list), ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]);
     });
     // 점검 실행 34: gemini-2.5-flash 는 목록에는 있지만 새 사용자는 404 ("no longer available to new users")
     await test("404(새 사용자는 못 쓰는 모델)는 그 실행 동안 다시 시도하지 않음", async () => {

@@ -288,6 +288,15 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/ai-key-check.ts
 
+      # Gemini flash 실패 원인 진단 — 커밋 메시지에 '제미나이진단'. 모델별 응답 시간·끝난 이유·생각 토큰만 찍고 저장 안 함 (scripts/ops/gemini-diagnose.ts)
+      - name: Gemini 실패 원인 진단
+        if: contains(github.event.head_commit.message, '제미나이진단')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/gemini-diagnose.ts
+
       # 파트너스 링크 추적 코드 점검 (글 맞춤 상품 카드 작업과 같은 검사) — 커밋 메시지에 '링크점검'. 딥링크 1회, 저장 안 함 (scripts/ops/deeplink-tag-check.ts)
       - name: 파트너스 링크 추적 코드 점검
         if: contains(github.event.head_commit.message, '링크점검')

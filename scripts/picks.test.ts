@@ -315,6 +315,22 @@ test("사실 재확인을 마친 항목·비교 글에는 근거 없는 순위·
   }
 });
 
+// "부분 무료" 항목은 제목이 "무료로 어디까지?"라서, 요금 안내에 무료 범위가 없으면 본문이 답하지 못하는 낚시 제목이 된다.
+// "29,900원"의 "0원"을 무료로 잘못 세지 않도록 숫자 뒤 "0원"은 뺀다.
+const statesFreeRange = (it: PickItem) =>
+  /무료|Free|(^|[^\d,])0원/.test(JSON.stringify([it.pricingNote, it.detailContent?.pricingPlans]));
+
+test("다시 쓴 '부분 무료' 도구 페이지는 요금 안내에 무료 범위를 적는다 (제목 '무료로 어디까지?'에 답)", () => {
+  assert.equal(statesFreeRange(item({ pricingNote: "구독 정가 월 29,900원" })), false);
+  assert.equal(statesFreeRange(item({ pricingNote: "기본 무료 / 프로 월 10달러" })), true);
+  for (const c of PICK_CATEGORIES) {
+    for (const it of c.groups.flatMap((g) => g.items)) {
+      if (!it.updatedAt || it.seoTitle || it.pricing !== "freemium" || pickPageType(it, c.slug) !== "tool") continue;
+      assert.ok(statesFreeRange(it), `${it.name}: 무료 범위가 없으면 pricing 을 paid 로 두거나 seoTitle 을 지정`);
+    }
+  }
+});
+
 test("오늘 이후 쓰거나 다시 쓴 글은 기존 양식 길이를 넘지 않는다 (통글 방지)", () => {
   const problems: string[] = [];
   for (const it of allItems().filter((x) => x.updatedAt)) {

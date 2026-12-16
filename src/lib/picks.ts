@@ -101,6 +101,7 @@ const AI: PickCategory = {
     "ChatGPT, Claude, Gemini, Midjourney, Suno 등 한국에서 가입·결제·이용이 가능한 AI 도구를 글쓰기·이미지·영상·음성·코딩·번역 카테고리로 나눠 정리했습니다.",
     "각 항목에는 한 줄 요약, 자세한 설명, 사용 시나리오, 가격 정보, 같은 카테고리의 대안 서비스를 함께 표기했습니다.",
     "용도별 대표 서비스를 보면 챗봇은 ChatGPT 와 Claude, 검색은 Perplexity, 이미지는 ChatGPT 내장 DALL·E 3 와 Midjourney, 영상은 Runway, 음악은 Suno, 음성 합성은 ElevenLabs, 한국어 받아쓰기는 네이버 클로바노트, 코딩은 Cursor 와 Claude Code, 번역은 DeepL 입니다.",
+    "2026년 12월에는 슬라이드·문서를 만들어 주는 Genspark, AI 브라우저 Perplexity Comet, 한국산 요약 AI Readray(구 릴리스AI), 구글의 에이전트 개발 도구 Antigravity, 말로 웹앱을 만드는 Lovable 을 새로 실었습니다. 서비스를 끝낸 OpenAI Sora 는 지우지 않고 '서비스 종료' 로 표시했고, NotebookLM 은 바뀐 이름(Gemini Notebook)으로 고쳤습니다.",
     "AI 서비스 무료 플랜은 입력 데이터를 학습에 사용하는 경우가 많습니다. 회사 기밀, 고객 개인정보, 미공개 재무 자료는 가명화 후 입력하거나 Team·Enterprise 플랜의 학습 거부 옵션을 활성화해야 합니다.",
   ],
   selectionCriteria: [
@@ -109,7 +110,7 @@ const AI: PickCategory = {
     "한국어 인터페이스 또는 한국어 결과물 지원",
     "공식 사이트 직링크",
   ],
-  updatedAt: TODAY,
+  updatedAt: "2026-12-16", // 새 항목 5개·Sora 종료·Gemini Notebook 이름 변경
   relatedKeywords: [
     "AI 도구 추천",
     "무료 AI 사이트",
@@ -22876,6 +22877,7 @@ const STUDY: PickCategory = {
           alternatives: ["Coursera", "K-MOOC", "인프런"],
           founded: "2025",
           hubSlug: "google-skills",
+          logoUrl: "/img/picks/google-skills.png", // 사이트 공유 이미지의 G 로고 (favicon 은 옛 Google Cloud 로고)
           detailContent: {
             longIntro: [
               "Google Skills(skills.google) 는 구글이 2025년 10월 공개한 AI·기술 학습 플랫폼입니다. Google Cloud, Google DeepMind, Grow with Google, Google for Education 이 따로 운영하던 교육 콘텐츠를 한곳에 모아, 강좌·실습 랩·자격 과정을 합쳐 약 3,000개를 제공합니다. 기존 Google Cloud Skills Boost 의 장점을 이어받은 새 플랫폼이라고 구글은 설명합니다.",

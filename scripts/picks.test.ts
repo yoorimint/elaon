@@ -14,6 +14,7 @@ import {
   PICK_CATEGORIES,
   displayOrder,
   fillPickCount,
+  hubMeta,
   livePickCount,
   totalPickCount,
   type PickCategory,
@@ -115,6 +116,16 @@ test("종료 항목의 바로가기 버튼은 공식 종료 안내로 보낸다"
   assert.deepEqual(pickVisit(ended), { href: "https://a.com/end", label: "종료 안내" });
   const noInfo = item({ url: "https://a.com", ended: { date: "2026-01-01", note: "x" } });
   assert.equal(pickVisit(noInfo).href, "https://a.com");
+});
+
+test("종료 항목 상세 페이지 제목은 '사용법·가격 가이드' 가 아니라 종료 안내다", () => {
+  const sora = allItems().find((it) => it.hubSlug === "sora")!;
+  const m = hubMeta(sora);
+  assert.match(m.title, /서비스 종료 안내/);
+  assert.doesNotMatch(m.title, /사용법|가격|완벽 가이드/);
+  assert.match(m.description, /2026-04-26/);
+  // 운영 중인 상세 항목은 기존 제목 그대로
+  assert.match(hubMeta(allItems().find((it) => it.hubSlug === "genspark")!).title, /사용법·가격/);
 });
 
 console.log("NotebookLM 이름 변경");

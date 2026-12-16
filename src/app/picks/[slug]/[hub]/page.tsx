@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import {
   listHubs,
   getHub,
+  hubMeta,
   getPickCategory,
   pricingLabel,
   autoSlug,
@@ -37,20 +38,7 @@ export function generateMetadata({ params }: { params: Params }): Metadata {
   const entry = getHub(params.slug, params.hub);
   if (!entry) return { title: "주소모음 — 페이지를 찾을 수 없습니다" };
   const url = `${SITE}/picks/${params.slug}/${params.hub}`;
-  const hasSub = entry.item.subItems && entry.item.subItems.length > 0;
-  const hasDetail = !!entry.item.detailContent;
-  const title = hasSub
-    ? `${entry.item.name} 신청 가능 항목 — ${entry.item.subItems!.length}가지`
-    : hasDetail
-      ? `${entry.item.name} 사용법·가격·한국 결제 — 2026 완벽 가이드`
-      : `${entry.item.name} 사용법·가격·대안 — ${entry.item.blurb}`;
-  // description — Google SERP 권장 길이 140~160자. 사이트 핵심 정보·차별점·가격·한국 사용성을 압축.
-  const alt = entry.item.alternatives?.slice(0, 3).join("·") ?? "";
-  const description = hasSub
-    ? `${entry.item.name} 에서 신청·이용할 수 있는 ${entry.item.subItems!.length}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${entry.item.blurb}`
-    : hasDetail
-      ? `${entry.item.name} 한국 사용 완벽 가이드 — ${entry.item.blurb} 무료/유료 가격 플랜·한국어 사용성·한국 결제 가능 여부·시작하기 5단계·자주 묻는 질문 12개·장단점·대안(${alt})까지.`
-      : `${entry.item.name}: ${entry.item.blurb} 가격·사용 시나리오·대안(${alt})·실전 팁·한국 결제 가능 여부까지 한 페이지에서 정리.`;
+  const { title, description } = hubMeta(entry.item);
   return {
     title,
     description,

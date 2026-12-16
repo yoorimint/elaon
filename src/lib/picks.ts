@@ -28594,6 +28594,35 @@ export function livePickCount(c: PickCategory): number {
   return c.groups.reduce((sum, g) => sum + g.items.filter((it) => !it.ended).length, 0);
 }
 
+// 상세 페이지(/picks/{분류}/{hubSlug}) 의 검색 제목·설명.
+// 서비스 종료 항목은 "사용법·가격 가이드" 처럼 보이지 않게 종료 안내용 문구를 쓴다.
+export function hubMeta(item: PickItem): { title: string; description: string } {
+  const alt = item.alternatives?.slice(0, 3).join("·") ?? "";
+  if (item.ended) {
+    return {
+      title: `${item.name} 서비스 종료 안내 — 종료 일정·대체 서비스`,
+      description: `${item.name} 는 ${item.ended.date} 서비스가 종료되었습니다. ${item.ended.note}`,
+    };
+  }
+  const sub = item.subItems?.length ?? 0;
+  if (sub > 0) {
+    return {
+      title: `${item.name} 신청 가능 항목 — ${sub}가지`,
+      description: `${item.name} 에서 신청·이용할 수 있는 ${sub}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${item.blurb}`,
+    };
+  }
+  if (item.detailContent) {
+    return {
+      title: `${item.name} 사용법·가격·한국 결제 — 2026 완벽 가이드`,
+      description: `${item.name} 한국 사용 완벽 가이드 — ${item.blurb} 무료/유료 가격 플랜·한국어 사용성·한국 결제 가능 여부·시작하기 5단계·자주 묻는 질문 12개·장단점·대안(${alt})까지.`,
+    };
+  }
+  return {
+    title: `${item.name} 사용법·가격·대안 — ${item.blurb}`,
+    description: `${item.name}: ${item.blurb} 가격·사용 시나리오·대안(${alt})·실전 팁·한국 결제 가능 여부까지 한 페이지에서 정리.`,
+  };
+}
+
 // 화면에 보여 줄 순서 — 서비스 종료 항목은 그룹 맨 뒤로 보낸다 (나머지 순서는 그대로).
 export function displayOrder(items: PickItem[]): PickItem[] {
   return [...items.filter((it) => !it.ended), ...items.filter((it) => it.ended)];

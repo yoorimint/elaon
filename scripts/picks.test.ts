@@ -524,7 +524,9 @@ test("검색량 제목: 많이 찾는 의도부터, 본문이 답하는 것만, 
     //   (직접 지정 seoTitle 은 예외: 유디오 "다운로드 안 됨"처럼 본문이 그 질문에 답함)
     if (!h.item.seoTitle) assert.ok(!/다운로드/.test(t), `${h.hubSlug}: ${t}`);
     const intents = demandIntents(h.item, h.categorySlug);
-    if (!h.item.seoTitle && intents.length >= 2 && intents[0].volume >= DEMAND_LEAD_MIN) {
+    const toolSingle = pickPageType(h.item, h.categorySlug) === "tool" && !h.item.subItems?.length &&
+      intents.length === 1 && intents[0].id !== "contact"; // 일반 서비스 의도 1개는 기존 질문형 제목 유지
+    if (!h.item.seoTitle && intents.length && intents[0].volume >= DEMAND_LEAD_MIN && !toolSingle) {
       for (const x of intents) assert.ok(t.includes(x.label), `${h.hubSlug}: ${t} ← ${x.label}`);
     }
   }

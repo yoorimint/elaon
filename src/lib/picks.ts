@@ -7101,6 +7101,7 @@ const MONEY: PickCategory = {
         {
           name: "고용24 (워크넷)",
           url: "https://www.work24.go.kr",
+          contact: { phone: "1577-7114", hours: "평일 09:00~18:00", note: "사이트 이용 문의. 고용·노동 제도 문의는 국번 없이 1350", source: "https://www.work24.go.kr/", checkedAt: "2026-12-16" },
           blurb: "구직·실업급여·내일배움카드 통합.",
           details:
             "고용노동부 공식 통합 포털입니다. 워크넷, HRD-Net, 실업급여, 청년수당이 한 사이트에 통합되어 있습니다. 실업급여(구직급여) 신청, 국민내일배움카드(연 500만원 직업훈련비), 청년구직활동지원금이 포함되며 2024년 전면 개편으로 사용성이 개선되었습니다.",
@@ -7235,6 +7236,7 @@ const MONEY: PickCategory = {
         {
           name: "실업급여 (구직급여)",
           url: "https://www.work24.go.kr/cm/c/f/1100/selecSystInfo.do?systId=SI00000624",
+          contact: { phone: "1350", hours: "평일 09:00~18:00", note: "고용노동부 고객상담센터, 국번 없이, 유료 전화", source: "https://1350.moel.go.kr/home/", checkedAt: "2026-12-16" },
           blurb: "실직 시 평균임금 60%를 120~270일 지급. 하루 최대 6만 8,100원.",
           details:
             "고용보험에 가입했던 사람이 해고·계약 만료 같은 비자발적 사유로 실직했을 때 받는 급여입니다. 2026년 하루 상한액은 6만 8,100원, 하한액은 6만 6,048원입니다. 이직 다음 날부터 12개월 안에 받아야 합니다.",
@@ -7571,6 +7573,7 @@ const MONEY: PickCategory = {
         {
           name: "한국장학재단",
           url: "https://www.kosaf.go.kr",
+          contact: { phone: "1599-2000", hours: "상담원 평일 09:00~18:00 (ARS 24시간)", note: "유료 전화", source: "https://www.kosaf.go.kr/ko/customer.do?pg=customer01_01", checkedAt: "2026-12-16" },
           blurb: "학자금 대출·국가장학금 통합.",
           details:
             "교육부 산하 공공기관으로 국가장학금(소득 구간별 차등), 학자금 대출(취업 후 상환·일반 상환), 근로장학금, 우수장학금 등 대학생 자금 지원이 통합되어 있습니다. 신청은 보통 4월·8월 정기와 수시로 진행됩니다.",
@@ -8405,6 +8408,7 @@ const MONEY: PickCategory = {
         {
           name: "LH 청약플러스",
           url: "https://apply.lh.or.kr",
+          contact: { phone: "1600-1004", hours: "평일 09:00~18:00 (점심 12:00~13:00)", source: "https://apply.lh.or.kr/lhapply/main.do", checkedAt: "2026-12-16" },
           blurb: "LH 공공임대·분양 청약 통합.",
           details:
             "한국토지주택공사 공식 청약 포털입니다. 전국 공공임대, 분양, 신혼희망타운, 청년주택의 청약이 통합되어 있으며 청약 일정, 자격, 당첨 결과 확인이 가능합니다.",
@@ -8797,6 +8801,7 @@ const MONEY: PickCategory = {
         {
           name: "한국주택금융공사 (HF)",
           url: "https://www.hf.go.kr",
+          contact: { phone: "1688-8114", hours: "평일 09:00~18:00", source: "https://bank.hf.go.kr/ko/index.do", checkedAt: "2026-12-16" },
           blurb: "보금자리론·전세금반환보증.",
           details:
             "한국주택금융공사 공식 사이트입니다. 보금자리론(주택 구입 대출), 적격대출, 전세금 반환보증, 주택연금까지 다양한 주거 금융 상품을 안내합니다. 디딤돌·버팀목이 정책 대출이라면 HF 보금자리론은 시중 대비 안정적 고정금리가 강점입니다.",
@@ -9681,6 +9686,7 @@ const MONEY: PickCategory = {
         {
           name: "국민건강보험공단",
           url: "https://www.nhis.or.kr",
+          contact: { phone: "1577-1000", hours: "평일 09:00~18:00", note: "유료 전화, 해외에서는 +82-33-811-2001", source: "https://www.nhis.or.kr/nhis/index.do", checkedAt: "2026-12-16" },
           blurb: "건강검진·보험료·환급금 통합.",
           details:
             "국민건강보험공단 공식 사이트입니다. 본인의 건강보험료 조회, 무료 건강검진(일반·암검진) 대상 확인·예약, 건강보험 환급금(본인부담상한제 초과 환급), 피부양자 등록까지 한 곳에서 처리됩니다.",
@@ -10288,6 +10294,7 @@ const MONEY: PickCategory = {
         {
           name: "K-패스 (모두의카드)",
           url: "https://korea-pass.kr",
+          contact: { phone: "031-427-4415", note: "카드 발급·결제는 각 카드사", source: "https://apps.apple.com/kr/app/id1538531939", checkedAt: "2026-12-16" },
           blurb: "대중교통비 일부를 돌려받고, 기준금액을 넘는 교통비는 전액 환급받는 정부 교통카드 (2026년 '모두의카드' 개편).",
           details:
             "K-패스는 국토교통부(대도시권광역교통위원회)가 2024년 5월 시작한 대중교통비 환급 제도입니다. 월 15회 이상 시내버스·지하철·광역버스·GTX 등을 타면 이용액의 20~53.3%를 다음 달에 돌려받습니다. 2026년 1월부터는 '모두의카드' 방식이 더해져, 한 달 교통비가 환급 기준금액을 넘으면 넘은 금액을 전액 돌려받습니다. 기존 K-패스 카드를 그대로 쓰면 되고, 기본형·일반형·플러스형 가운데 환급액이 가장 큰 방식이 자동으로 적용됩니다.",
@@ -14782,6 +14789,7 @@ const COIN: PickCategory = {
         {
           name: "업비트",
           url: "https://upbit.com",
+          contact: { phone: "1588-5682", hours: "평일 09:00~18:00", note: "카카오톡 1:1 문의는 24시간", source: "https://apps.apple.com/kr/app/id1256371195", checkedAt: "2026-12-16" },
           blurb: "두나무가 운영하는 국내 거래대금 1위 코인 거래소. 케이뱅크 계좌.",
           details:
             "두나무가 운영하는 금융정보분석원 신고 가상자산 거래소입니다. 2026년 8월 평균 거래대금 점유율은 약 68%였습니다. 원화 입출금은 케이뱅크 계좌로 하고, 원화마켓 일반 주문 수수료는 0.05%입니다. 시세 조회용 공개 API 를 무료로 제공합니다.",
@@ -14895,6 +14903,7 @@ const COIN: PickCategory = {
         {
           name: "빗썸",
           url: "https://www.bithumb.com",
+          contact: { phone: "1661-5566", hours: "365일 24시간", source: "https://apps.apple.com/kr/app/id1299421592", checkedAt: "2026-12-16" },
           blurb: "국내 거래대금 2위 코인 거래소. KB국민은행 계좌, 원화마켓 488종목.",
           details:
             "빗썸코리아가 운영하는 금융정보분석원 신고 가상자산 거래소입니다. 원화 입출금은 2025년 3월 24일부터 KB국민은행 계좌로 합니다. 기본 수수료는 0.25%이고 상시 지급하는 쿠폰을 등록하면 0.04%입니다. 원화마켓 종목은 488개입니다(2026년 12월 16일).",
@@ -20114,6 +20123,7 @@ const TRAVEL: PickCategory = {
         {
           name: "야놀자",
           url: "https://nol.yanolja.com",
+          contact: { phone: "1644-1346", hours: "오전 9시~다음 날 새벽 3시", source: "https://apps.apple.com/kr/app/id436731843", checkedAt: "2026-12-16" },
           blurb: "2025년 앱 이름이 NOL로 바뀐 숙소·항공·레저·공연 예약 앱.",
           details:
             "야놀자는 2025년 앱 이름을 'NOL'로 바꿨고, 운영사는 놀유니버스입니다. 2026년 9월에는 인터파크투어·티켓까지 NOL 앱으로 합쳤습니다. 국내외 숙소, 항공권, 레저·입장권, 콘서트·뮤지컬·스포츠 예매를 한 계정으로 합니다. 가입·예약은 무료입니다.",
@@ -20322,6 +20332,7 @@ const TRAVEL: PickCategory = {
         {
           name: "트립닷컴",
           url: "https://kr.trip.com",
+          contact: { phone: "1666-0060", hours: "항공·호텔 상담 24시간 연중무휴", note: "해외에서는 +82-2-6917-8777", source: "https://kr.trip.com/pages/service/", checkedAt: "2026-12-16" },
           blurb: "Trip.com 그룹 글로벌 종합 여행. 항공·호텔·기차·여행 통합.",
           details:
             "트립닷컴(kr.trip.com) 은 중국 Trip.com 그룹(구 씨트립·Ctrip) 의 글로벌 종합 여행 플랫폼으로 항공·호텔·기차·렌터카·투어를 한 사이트에서 통합 예약할 수 있습니다. 글로벌 메타서치 양강(스카이스캐너 본인) 의 모회사이기도 합니다.",
@@ -27205,7 +27216,7 @@ function contentSummary(item: PickItem): string {
 // ---------------------------------------------------------------------------
 // 검색량 기반 제목 — 사람들이 실제로 "이름 + 무엇"으로 찾는 말(SEARCH_DEMAND, 네이버 월간 검색수)을
 // 많이 찾는 순서로 제목에 넣는다. 단, 그 질문에 본문이 실제로 답하는 것만 (answers) — 낚시 제목 금지.
-// 의도가 2개 이상 모이지 않는 페이지(검색량이 적은 곳)는 기존 틀을 그대로 쓴다.
+// 이름+의도 검색이 적은 페이지(가장 많이 찾는 의도가 월 1,000 미만)는 기존 틀을 그대로 쓴다.
 // ---------------------------------------------------------------------------
 export const DEMAND_MIN = 300;     // 이 미만(월)은 제목에 안 넣는다
 export const DEMAND_LEAD_MIN = 1000; // 가장 많이 찾는 의도가 이 미만이면 검색량 제목을 쓰지 않는다 (조합 검색이 거의 없는 페이지)
@@ -27274,12 +27285,16 @@ export function demandIntents(item: PickItem, categorySlug: string): { id: strin
   return merged.slice(0, DEMAND_MAX_INTENTS);
 }
 
-// 검색량 기반 제목 (의도가 2개 미만이거나 검색이 적으면 null → 기존 틀)
+// 검색량 기반 제목 (가장 많이 찾는 의도가 DEMAND_LEAD_MIN 미만이면 null → 기존 틀)
 function demandTitle(item: PickItem, categorySlug: string, tail: string): string | null {
   const intents = demandIntents(item, categorySlug);
-  if (intents.length < 2 || intents[0].volume < DEMAND_LEAD_MIN) return null;
+  if (!intents.length || intents[0].volume < DEMAND_LEAD_MIN) return null;
+  // 일반 서비스(tool)에서 의도가 하나뿐이면 기존 질문형 제목이 더 많은 말을 담는다 (예: 미드저니 "요금은 얼마? 플랜 비교·사용법")
+  //   → 기존 틀에 없는 "고객센터"(트립닷컴 월 7.9천)만 예외로 쓰고, 너무 짧지 않게 "— 이용 안내"를 붙인다
+  if (!tail && intents.length === 1 && intents[0].id !== "contact") return null;
+  const end = tail || (intents.length === 1 ? " — 이용 안내" : "");
   // 의도 이름 안에 "·"가 있어(무료·유료 차이) 의도 사이는 쉼표로 나눈다
-  return `${searchName(item)} ${intents.map((x) => x.label).join(", ")}${tail}`;
+  return `${searchName(item)} ${intents.map((x) => x.label).join(", ")}${end}`;
 }
 
 // 설명 첫 문장 — 고객센터를 찾는 사람에게 번호부터

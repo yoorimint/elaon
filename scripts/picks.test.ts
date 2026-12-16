@@ -302,6 +302,18 @@ test("점수 설명에 하지 않은 집계('사용자 평가 종합')를 적지
   assert.match(src, /이 사이트의 평가/);
 });
 
+// 근거 없이 쓰기 쉬운 순위·과장 표현. 사실 재확인을 마친 글(updatedAt 있음)부터 막고, 나머지는 재확인하며 걷어 낸다.
+const UNSUPPORTED_CLAIMS = /1티어|압도|업계 최고|국내 최고|세계 최고/;
+
+test("사실 재확인을 마친 항목·비교 글에는 근거 없는 순위·과장 표현이 없다", () => {
+  for (const it of allItems().filter((x) => x.updatedAt)) {
+    assert.doesNotMatch(JSON.stringify(it), UNSUPPORTED_CLAIMS, it.name);
+  }
+  for (const c of COMPARISONS.filter((x) => x.updatedAt >= "2026-12-16")) {
+    assert.doesNotMatch(JSON.stringify(c), UNSUPPORTED_CLAIMS, c.slug);
+  }
+});
+
 console.log("NotebookLM 이름 변경");
 
 test("NotebookLM 은 Gemini Notebook 으로 이름·주소가 바뀌고 예전 상세 주소는 유지한다", () => {

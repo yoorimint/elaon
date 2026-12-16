@@ -535,6 +535,16 @@ test("검색량 제목: 많이 찾는 의도부터, 본문이 답하는 것만, 
   assert.ok(hubMeta(coupang.item, coupang.categorySlug).title.includes("무료로 어디까지"));
 });
 
+// 괄호가 몇 겹까지 겹치는지 — "(평일 … (점심 …))" 같은 겹괄호 찾기용
+function maxParenDepth(s: string): number {
+  let depth = 0, max = 0;
+  for (const ch of s) {
+    if (ch === "(") max = Math.max(max, ++depth);
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+  }
+  return max;
+}
+
 test("제목에 고객센터를 쓰면 본문에 공식 확인한 번호가 있고 설명 첫머리가 그 번호다", () => {
   for (const h of listHubs()) {
     const m = hubMeta(h.item, h.categorySlug);
@@ -545,7 +555,14 @@ test("제목에 고객센터를 쓰면 본문에 공식 확인한 번호가 있�
     assert.match(c.checkedAt, /^\d{4}-\d{2}-\d{2}$/, `${h.hubSlug}: 확인일`);
     assert.ok(c.phone.trim(), `${h.hubSlug}: 번호`);
     assert.ok(m.description.includes(`고객센터 ${c.phone}`), `${h.hubSlug}: 설명에 번호`);
+    const first = m.description.slice(0, m.description.indexOf(". ") + 1); // 고객센터 문장
+    assert.ok(maxParenDepth(first) <= 1, `${h.hubSlug}: 고객센터 문장에 겹괄호 — ${first}`);
   }
+});
+
+test("새 검색 의도 '발급 방법': 범죄경력회보서처럼 발급을 찾고 본문이 답하면 제목에 들어간다", () => {
+  const crime = listHubs().find((h) => h.hubSlug === "crime-record")!;
+  assert.ok(hubMeta(crime.item, crime.categorySlug).title.startsWith("범죄경력회보서 (경찰청) 발급 방법"));
 });
 
 test("국내 서비스(한글 이름) 제목·설명에 '한국어 지원'을 쓰지 않는다 (당연한 말, 검색도 없음)", () => {

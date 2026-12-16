@@ -39,6 +39,8 @@
 - 병합 뒤에는 배포 실행이 생겼는지(actions/runs?head_sha=) 꼭 확인한다.
 
 ## 쇼핑 자동글 (scripts/shop)
+- 현재 상태: 자동 작성 스케줄은 2026-11-13부터 꺼져 있다(사장님 지시). 쇼핑 글은 관리자 화면에서 붙여넣어 만들고, 거기에는 AI 검수가 없다. 지금 AI가 매시간 도는 곳은 생활정보 상품 카드(scripts/shop/post-cards-run.ts)뿐이다.
+- 동작을 설명하기 전에 코드만 보지 말고 실제로 켜져 있는지(워크플로 스케줄, 서버 crontab, 최근 실행 기록)부터 확인한다.
 - 회귀 테스트: `npm run test:shop` — 고친 문제마다 테스트를 하나씩 추가한다.
 - 점검 실행: 작업 브랜치(ccr-*)에서 `.github/shop-run-request` 를 바꿔 push → 그 브랜치 코드로 글 1개 작성.
 - 글 정리: `.github/shop-maintain-request` 에 `list` / `delete: slug1, slug2` → 목록 확인·지정 글만 삭제.

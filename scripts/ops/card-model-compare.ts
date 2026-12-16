@@ -1,7 +1,7 @@
 // 상품 카드 모델 비교 시험 (저장 없음) — 운영 점검 커밋 메시지에 '카드비교'.
 // 이미 카드가 붙은 최근 생활정보 글 COMPARE_POSTS 편을 flash-lite 만으로 다시 골라 보고,
 // 지금 붙어 있는 카드(그때 flash·Claude 가 고른 것)와 나란히 찍는다.
-// 12/16: Gemini flash 과부하 때 lite 로 넘어가게 했는데(#277), lite 가 실제로 무엇을 고르는지 본 적이 없어서 추가.
+// 12/16: lite 가 실제로 무엇을 고르는지 보려고 추가 (결과를 보고 카드는 flash 만 쓰기로 함 — CARD_AI_OPTIONS).
 // - 검색어·상품 고르기(chooseProductForPost)까지만 한다. 딥링크·사진·표 저장·화면 갱신은 하지 않는다.
 // - 쿠팡 검색은 글마다 1번 (시간당 10회 한도 안에서 — src/lib/coupang-limits.ts).
 // - 공개 로그라 글 제목·검색어·상품 번호·상품 이름만 찍는다 (본문·AI 설명 안 찍음).
@@ -47,7 +47,7 @@ async function main() {
   const coupang = createCoupangClient({ loadKeys: async () => ({ accessKey, secretKey }) });
   const deps = {
     ask: async (prompt: string, schema: Record<string, unknown>) =>
-      (await geminiGenerate(secrets, prompt, { ...CARD_AI_OPTIONS, jsonSchema: schema })).text,
+      (await geminiGenerate(secrets, prompt, { ...CARD_AI_OPTIONS, strongOnly: false, jsonSchema: schema })).text,
     search: async (keyword: string) => (await coupang.search(keyword, CARD_SEARCH_LIMIT)).products,
   };
 

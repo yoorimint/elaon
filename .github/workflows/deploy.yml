@@ -106,12 +106,13 @@ jobs:
 
       # 매시 예약 (배포 계정 crontab) — 각 스크립트 주석 참고.
       #  - 노션 동기화: 매시 2분 (scripts/server/notion-cron.sh)
-      #  - 생활글 상품 카드 고르기: 매시 41분 (scripts/server/post-cards-cron.sh — GitHub 예약이 안 돌아 2026-12-16 옮김)
+      #  - 생활글 상품 카드 고르기: 15분마다 11·26·41·56분 (scripts/server/post-cards-cron.sh — GitHub 예약이 안 돌아 2026-12-16 옮김.
+      #    분 수는 scripts/shop/post-cards-core.ts POST_CARDS_RUNS_PER_HOUR 와 맞춘다)
       # 표시(# eloan-…)가 붙은 줄만 지우고 다시 넣으므로 몇 번 배포해도 한 줄씩만 남는다
       - name: Install schedule
         run: |
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" \
-            "(crontab -l 2>/dev/null | grep -v -e 'eloan-notion-cron' -e 'eloan-post-cards-cron'; echo '2 * * * * $DEPLOY_DIR/ops/notion-cron.sh # eloan-notion-cron'; echo '41 * * * * $DEPLOY_DIR/ops/post-cards-cron.sh # eloan-post-cards-cron') | crontab - && crontab -l | grep -e eloan-notion-cron -e eloan-post-cards-cron"
+            "(crontab -l 2>/dev/null | grep -v -e 'eloan-notion-cron' -e 'eloan-post-cards-cron'; echo '2 * * * * $DEPLOY_DIR/ops/notion-cron.sh # eloan-notion-cron'; echo '11,26,41,56 * * * * $DEPLOY_DIR/ops/post-cards-cron.sh # eloan-post-cards-cron') | crontab - && crontab -l | grep -e eloan-notion-cron -e eloan-post-cards-cron"
 
       # 주소모음에서 새로 생기거나 바뀐 페이지만 네이버·Bing 에 바로 알린다 (scripts/ops/picks-indexnow.ts).
       # 서비스가 재시작된 뒤라 검색엔진이 와서 보면 새 내용이 보인다. 알림이 실패해도 배포는 성공으로 둔다.

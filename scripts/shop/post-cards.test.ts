@@ -18,6 +18,7 @@ import {
   KEYWORD_SCHEMA,
   PICK_SCHEMA,
   POST_CARDS_PER_RUN,
+  POST_CARDS_RUNS_PER_HOUR,
   cardImagePath,
   cardName,
   checkPartnerLink,
@@ -226,11 +227,15 @@ async function main() {
   });
 
   await test("대상 고르기: 표에 없는 글만, 받은 순서(최신순) 그대로, 한 번에 최대 4편 (쿠팡 검색 시간당 한도의 절반 이하)", () => {
-    assert.equal(POST_CARDS_PER_RUN, 4);
-    assert.ok(POST_CARDS_PER_RUN * 2 <= SEARCH_CALLS_PER_HOUR, "사이트 챗GPT 도구가 같은 키로 쓸 몫을 남긴다");
+    // 12/16: 매시 4편 → 15분마다 1편 (시간당 최대 검색 4회는 그대로)
+    assert.equal(POST_CARDS_PER_RUN, 1);
+    assert.ok(POST_CARDS_PER_RUN * POST_CARDS_RUNS_PER_HOUR * 2 <= SEARCH_CALLS_PER_HOUR, "시간당 검색이 한도의 절반 이하 — 사이트 챗GPT 도구가 같은 키로 쓸 몫");
     const posts = ["f", "e", "d", "c", "b", "a"].map((slug) => ({ slug }));
-    assert.deepEqual(pickTargets(posts, new Set(["e", "c"])).map((p) => p.slug), ["f", "d", "b", "a"]);
-    assert.deepEqual(pickTargets(posts, new Set()).map((p) => p.slug), ["f", "e", "d", "c"]);
+    assert.deepEqual(pickTargets(posts, new Set(["f", "e"])).map((p) => p.slug), ["d"]);
+    assert.deepEqual(pickTargets(posts, new Set()).map((p) => p.slug), ["f"]);
+    assert.deepEqual(pickTargets(posts, new Set(["e", "c"]), 4).map((p) => p.slug), ["f", "d", "b", "a"]);
+    // 지정 글(최대 4편)이 1편 자리를 넘겨도 음수 slice 로 글이 쏟아지지 않음
+    assert.deepEqual(pickTargets(posts, new Set(), 1 - 3), []);
     assert.deepEqual(pickTargets(posts, new Set(posts.map((p) => p.slug))), []);
   });
 
@@ -491,13 +496,16 @@ async function main() {
     assert.ok(!/forcedText/.test(route), "지정 검색어는 GitHub 점검 실행에서만");
   });
 
-  await test("배포: 카드 cron 스크립트 복사 + crontab 매시 41분 한 줄 (노션 2분 줄과 함께, 여러 번 배포해도 한 줄씩)", () => {
+  await test("배포: 카드 cron 스크립트 복사 + crontab 15분마다 한 줄 (노션 2분 줄과 함께, 여러 번 배포해도 한 줄씩)", () => {
     const deploy = read(".github", "workflows", "deploy.yml");
     assert.match(deploy, /cp scripts\/server\/notion-cron\.sh scripts\/server\/post-cards-cron\.sh deploy\/ops\//);
     assert.match(deploy, /grep -v -e 'eloan-notion-cron' -e 'eloan-post-cards-cron'/);
-    assert.match(deploy, /echo '41 \* \* \* \* \$DEPLOY_DIR\/ops\/post-cards-cron\.sh # eloan-post-cards-cron'/);
+    const cron = /echo '([\d,]+) \* \* \* \* \$DEPLOY_DIR\/ops\/post-cards-cron\.sh # eloan-post-cards-cron'/.exec(deploy);
+    assert.ok(cron, "카드 crontab 줄");
+    assert.equal(cron[1].split(",").length, POST_CARDS_RUNS_PER_HOUR, "crontab 분 수 = POST_CARDS_RUNS_PER_HOUR (쿠팡 한도 계산이 맞게)");
+    assert.ok(!cron[1].split(",").includes("2"), "노션 동기화(2분)와 같은 분에 돌지 않음");
     assert.match(deploy, /echo '2 \* \* \* \* \$DEPLOY_DIR\/ops\/notion-cron\.sh # eloan-notion-cron'/);
-    assert.match(read(".github", "workflows", "ops-check.yml"), /tail -n 6 \/srv\/eloan\/post-cards-cron\.log/);
+    assert.match(read(".github", "workflows", "ops-check.yml"), /tail -n 24 \/srv\/eloan\/post-cards-cron\.log/);
   });
 
   await test("서버 cron 스크립트: 비밀값 헤더로 부르고 결과 한 줄만 기록, 비밀값 없으면 실패 기록, 앞 실행 중이면 건너뜀", async () => {
@@ -546,8 +554,8 @@ async function main() {
     }
   });
 
-  await test("AI 호출 조건: 강한 모델이 다 막혀도 lite 로 내려가고, 매시 실행·키점검 시험이 같은 조건을 쓴다 (12/16 후드 글 보류)", () => {
-    assert.equal(CARD_AI_OPTIONS.strongOnly, false);
+  await test("AI 호출 조건: flash 만 (lite 안 씀 — 12/16 사장님 결정), 15분 실행·키점검 시험이 같은 조건을 쓴다", () => {
+    assert.equal(CARD_AI_OPTIONS.strongOnly, true);
     assert.match(readFileSync("scripts/shop/post-cards-run.ts", "utf8"), /\.\.\.CARD_AI_OPTIONS/);
     assert.match(readFileSync("scripts/ops/ai-key-check.ts", "utf8"), /\.\.\.CARD_AI_OPTIONS/);
   });

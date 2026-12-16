@@ -47,6 +47,7 @@ export type PickItem = {
   tip?: string;
   alternatives?: string[];
   domestic?: boolean;  // 국내 서비스 — 가격 제목 끝을 "한국 결제" 대신 "결제"로 (원화 결제가 당연해서)
+  koName?: string;     // 영어 이름 서비스의 한글 이름 (예: "클로드"). 검색 제목·설명에 "클로드 (Claude)"로 쓴다 — 한국 사람은 한글로 많이 검색한다
   korean?: boolean;     // 한국어로 쓸 수 있음 (해외 서비스도 한국어 지원이면 true) — 검색 제목·설명의 "한국어 지원"에 쓰인다
   founded?: string;
   hubSlug?: string;     // 있으면 /picks/{cat}/{hub} 별도 페이지 생성 (sub-카드 또는 상세)
@@ -160,6 +161,7 @@ const AI: PickCategory = {
           korean: true,
           imageUrl: "https://cdn.openai.com/chatgpt/share-og.png",
           hubSlug: "chatgpt",
+          koName: "챗GPT",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -264,6 +266,7 @@ const AI: PickCategory = {
           founded: "2023",
           korean: true,
           hubSlug: "claude",
+          koName: "클로드",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -369,6 +372,7 @@ const AI: PickCategory = {
           imageUrl:
             "https://www.gstatic.com/lamda/images/gemini_aurora_thumbnail_4g_e74822ff0ca4259beb718.png",
           hubSlug: "gemini",
+          koName: "제미나이",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -472,6 +476,7 @@ const AI: PickCategory = {
           founded: "2022",
           korean: true,
           hubSlug: "perplexity",
+          koName: "퍼플렉시티",
           detailContent: {
             longIntro: [
               "Perplexity 는 2022년 출시된 AI 검색 엔진입니다. ChatGPT 가 답변만 주는 반면, Perplexity 는 모든 답변에 5~10개의 출처 링크(각주)를 함께 제시해 사실 확인이 즉시 가능합니다. 리서치·자료조사·팩트체크 용도에서 압도적인 강점이 있습니다.",
@@ -740,6 +745,7 @@ const AI: PickCategory = {
           alternatives: ["Perplexity", "ChatGPT", "Gemini"],
           founded: "2025",
           hubSlug: "perplexity-comet",
+          koName: "퍼플렉시티 코멧",
           detailContent: {
             longIntro: [
               "Comet(코멧) 은 AI 검색 서비스 Perplexity 가 2025년 7월 9일 내놓은 AI 브라우저입니다. 처음에는 월 200달러짜리 Max 구독자와 일부 대기자에게만 열렸지만, 2025년 10월 2일부터 전 세계 모든 사용자에게 무료로 제공되고 있습니다. Chrome 과 같은 Chromium 코드 기반이라 화면과 사용법이 익숙한 편입니다.",
@@ -873,6 +879,7 @@ const AI: PickCategory = {
           founded: "2023",
           korean: true,
           hubSlug: "grok",
+          koName: "그록",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -976,6 +983,7 @@ const AI: PickCategory = {
           founded: "2023",
           korean: true,
           hubSlug: "microsoft-copilot",
+          koName: "코파일럿",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -1083,6 +1091,7 @@ const AI: PickCategory = {
           founded: "2023",
           korean: true,
           hubSlug: "mistral-lechat",
+          koName: "미스트랄 르 챗",
           detailContent: {
             longIntro: [
               "Mistral Le Chat(chat.mistral.ai) 은 2023년 프랑스 AI 스타트업 Mistral AI 가 출시한 챗봇으로 본인 자체 개발 LLM(Mistral Large·Mistral Medium·Codestral 등) 을 기반으로 합니다. 유럽 AI·오픈 소스 정신을 가진 차별화된 옵션으로 OpenAI(미국)·Anthropic(미국)·Google(미국) 같은 미국 빅테크 외의 대안을 찾는 사용자에게 적합합니다.",
@@ -1605,6 +1614,7 @@ const AI: PickCategory = {
           alternatives: ["ChatGPT 이미지 (구 DALL·E)", "Leonardo AI", "Ideogram"],
           founded: "2022",
           hubSlug: "midjourney",
+          koName: "미드저니",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -1699,6 +1709,7 @@ const AI: PickCategory = {
           alternatives: ["Krea", "Recraft"],
           founded: "2022",
           hubSlug: "leonardo",
+          koName: "레오나르도 AI",
           detailContent: {
             longIntro: [
               "Leonardo AI 는 2022년 호주에서 출시된 Stable Diffusion 기반 이미지 생성 서비스입니다. 매일 150 크레딧을 무료로 제공해 약 50~100장의 이미지를 비용 없이 생성할 수 있는 게 가장 큰 차별점입니다. AI 이미지를 처음 접하는 사용자에게 진입 비용이 가장 낮습니다.",
@@ -1829,6 +1840,7 @@ const AI: PickCategory = {
           alternatives: ["ChatGPT 이미지", "Midjourney"],
           founded: "2022",
           hubSlug: "ideogram",
+          koName: "아이디오그램",
           detailContent: {
             longIntro: [
               "Ideogram 은 2022년 출시된 이미지 생성 AI 입니다. 가장 큰 차별점은 이미지 안에 텍스트(글자) 를 가장 정확하게 렌더링한다는 점입니다. 로고·포스터·광고 카피·유튜브 썸네일처럼 글자가 핵심인 작업에서 다른 이미지 AI 대비 압도적 우위입니다.",
@@ -1955,6 +1967,7 @@ const AI: PickCategory = {
           alternatives: ["Magnific", "Topaz"],
           founded: "2022",
           hubSlug: "krea",
+          koName: "크레아 AI",
           detailContent: {
             longIntro: [
               "Krea AI 는 2022년 출시된 이미지·영상·디자인 도구입니다. 가장 큰 차별점은 실시간 캔버스 모드 — 스케치를 그리는 즉시 완성된 이미지가 옆에 실시간으로 같이 그려집니다. 디자인 콘셉트를 빠르게 시각화하거나 아이디어를 즉시 이미지로 확인할 때 가장 강력합니다.",
@@ -2093,6 +2106,7 @@ const AI: PickCategory = {
           alternatives: ["Pika", "Kling", "Luma Dream Machine"],
           founded: "2018",
           hubSlug: "runway",
+          koName: "런웨이",
           detailContent: {
             longIntro: [
               "Runway 는 2018년 출시된 영상 생성 AI 분야의 사실상 표준입니다. 2026년 현재 Gen-3 Alpha 모델이 메인이며, 광고·뮤직비디오·SNS 릴스·유튜브 b-roll 제작 현장에서 가장 자주 사용되는 도구입니다.",
@@ -2276,6 +2290,7 @@ const AI: PickCategory = {
           alternatives: ["Runway", "Luma Dream Machine", "HeyGen"],
           founded: "2024",
           hubSlug: "kling",
+          koName: "클링 AI",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -2375,6 +2390,7 @@ const AI: PickCategory = {
           founded: "2020",
           korean: true,
           hubSlug: "heygen",
+          koName: "헤이젠",
           detailContent: {
             longIntro: [
               "HeyGen 은 2020년 LA 에서 설립된 AI 아바타 영상 생성 서비스입니다. 본인 얼굴을 30초 녹화해 업로드하면 그 얼굴이 다양한 언어로 말하는 영상을 생성합니다. 립싱크 정확도가 매우 높아 광고·강의·릴스·다국어 마케팅 영상에 사실상 표준 도구로 자리잡았습니다.",
@@ -2552,6 +2568,7 @@ const AI: PickCategory = {
           founded: "2021",
           korean: true,
           hubSlug: "luma-dream-machine",
+          koName: "루마 드림머신",
           detailContent: {
             longIntro: [
               "Luma Dream Machine(lumalabs.ai) 은 Luma AI 가 2024년 출시한 AI 영상 생성 서비스로 텍스트 프롬프트 또는 이미지를 입력하면 짧은 영상(5~10초) 을 자동 생성하는 도구입니다. Runway 등과 함께 대표적인 AI 영상 생성 서비스로 꼽힙니다.",
@@ -2664,6 +2681,7 @@ const AI: PickCategory = {
           korean: true,
           imageUrl: "https://cdn-o.suno.com/meta-preview.jpg",
           hubSlug: "suno",
+          koName: "수노",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -2765,7 +2783,8 @@ const AI: PickCategory = {
           alternatives: ["Suno", "YouTube 오디오 보관함"],
           founded: "2023",
           hubSlug: "udio",
-          seoTitle: "Udio 무료로 어디까지? 다운로드·유튜브 사용 안 됨·요금", // 가장 중요한 답(다운로드·상업 이용 불가)을 제목에
+          koName: "유디오",
+          seoTitle: "유디오 (Udio) 무료로 어디까지? 다운로드·유튜브 사용 안 됨·요금", // 가장 중요한 답(다운로드·상업 이용 불가)을 제목에
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -2847,6 +2866,7 @@ const AI: PickCategory = {
           korean: true,
           imageUrl: "https://elevenlabs.io/cover.png",
           hubSlug: "elevenlabs",
+          koName: "일레븐랩스",
           detailContent: {
             longIntro: [
               "ElevenLabs 는 2022년 출시된 음성 합성·복제 분야의 글로벌 표준 서비스입니다. 본인 또는 다른 사람의 목소리를 5분 분량 녹음해 업로드하면 그 목소리로 32개 이상의 언어를 자연스럽게 합성해줍니다. 오디오북 출판, 유튜브 내레이션, 게임 더빙, 광고 더빙 현장에서 사실상 표준 도구입니다.",
@@ -3108,6 +3128,7 @@ const AI: PickCategory = {
           alternatives: ["Clovanote (네이버)"],
           korean: true,
           hubSlug: "daglo",
+          koName: "다글로",
           domestic: true,
           updatedAt: "2026-12-16",
           detailContent: {
@@ -3312,6 +3333,7 @@ const AI: PickCategory = {
           alternatives: ["Grok Build (구 Cursor)", "Claude Code"],
           founded: "2021",
           hubSlug: "copilot",
+          koName: "깃허브 코파일럿",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -3410,6 +3432,7 @@ const AI: PickCategory = {
           alternatives: ["Grok Build (구 Cursor)", "Aider"],
           founded: "2024",
           hubSlug: "claude-code",
+          koName: "클로드 코드",
           detailContent: {
             longIntro: [
               "Claude Code 는 Anthropic 이 운영하는 터미널 기반 AI 페어 프로그래머입니다. 2024년 출시 이후 시니어 개발자들이 가장 신뢰하는 AI 코딩 도구 중 하나로 자리잡았습니다. Cursor 같은 IDE 가 아닌 터미널 또는 IDE 확장으로 실행되며, 단순 코드 생성을 넘어 멀티파일 변경·테스트 실행·git 커밋·PR 생성까지 자율 처리합니다.",
@@ -3811,6 +3834,7 @@ const AI: PickCategory = {
           alternatives: ["Grok Build (구 Cursor)", "Claude Code", "GitHub Copilot"],
           founded: "2025",
           hubSlug: "google-antigravity",
+          koName: "구글 안티그래비티",
           detailContent: {
             longIntro: [
               "Google Antigravity 는 구글이 2025년 11월 Gemini 3 발표와 함께 공개 미리보기로 내놓은 에이전트 중심 개발 플랫폼입니다. 개발자가 코드를 한 줄씩 쓰기보다 '무엇을 만들지' 를 맡기면, AI 에이전트가 편집기·터미널·브라우저를 오가며 작업을 계획하고 실행·검증하도록 설계되었습니다. 출시 때부터 개인 개발자는 비용 없이 쓸 수 있었습니다.",
@@ -3957,6 +3981,7 @@ const AI: PickCategory = {
           alternatives: ["Bolt.new", "v0 by Vercel", "Grok Build (구 Cursor)"],
           founded: "2024",
           hubSlug: "lovable",
+          koName: "러버블",
           detailContent: {
             longIntro: [
               "Lovable 은 원하는 앱을 글로 설명하면 AI 가 웹사이트와 웹앱을 만들어 주는 서비스입니다. 생성되는 앱에는 화면(프론트엔드)뿐 아니라 백엔드·데이터베이스·로그인·외부 연동이 포함되고, 결과는 편집 가능한 코드로 남습니다. 완성한 앱은 바로 실제 주소로 공개할 수 있습니다.",
@@ -4107,6 +4132,7 @@ const AI: PickCategory = {
           founded: "2017",
           korean: true,
           hubSlug: "deepl",
+          koName: "딥엘",
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (무료 월 5만 자, 현행 요금제, Starter·Advanced·Ultimate·API Free 판매 중단, 114개 언어, 데이터 학습 정책)
           detailContent: {
             longIntro: [
@@ -4417,6 +4443,7 @@ const AI: PickCategory = {
           imageUrl:
             "https://www.notion.com/front-static/meta/custom-agents-og.png",
           hubSlug: "notion-ai",
+          koName: "노션 AI",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -4511,6 +4538,7 @@ const AI: PickCategory = {
           founded: "2020",
           korean: true,
           hubSlug: "gamma",
+          koName: "감마",
           detailContent: {
             longIntro: [
               "Gamma 는 2020년 출시된 AI 슬라이드·문서·웹페이지 생성 도구입니다. 한 줄 자연어 프롬프트로 PPT·웹페이지·문서를 즉시 생성하며, 결과물이 미리캔버스 같은 디자인 도구의 단순 슬라이드를 넘어 인터랙티브한 웹 콘텐츠 형태로 출력됩니다.",
@@ -4644,6 +4672,7 @@ const AI: PickCategory = {
           alternatives: ["ChatGPT", "DeepL Write"],
           founded: "2009",
           hubSlug: "grammarly",
+          koName: "그래머리",
           detailContent: {
             longIntro: [
               "Grammarly 는 2009년 출시된 영어 문법·문장·톤 교정 도구입니다. 2026년 현재 전 세계 3,000만+ 일일 사용자를 보유한 영어 글쓰기 보조의 사실상 표준입니다. 단순 문법 검사를 넘어 비즈니스·캐주얼·학술·창작 등 톤 조정과 표절 검사까지 제공합니다.",
@@ -4887,6 +4916,7 @@ const AI: PickCategory = {
           founded: "2023",
           korean: true,
           hubSlug: "deepseek",
+          koName: "딥시크",
           detailContent: {
             longIntro: [
               "DeepSeek(deepseek.com) 은 2023년 출범한 중국 AI 스타트업의 오픈 소스 LLM 챗봇으로 코딩·수학·논리 추론 영역에서 글로벌 1티어 수준 성능을 무료로 제공합니다.",
@@ -10822,6 +10852,7 @@ const FREE: PickCategory = {
           alternatives: ["Bunny Fonts"],
           founded: "2010",
           hubSlug: "google-fonts",
+          koName: "구글 폰트",
           detailContent: {
             longIntro: [
               "Google Fonts 는 Google 이 2010년부터 운영하는 무료 웹 폰트 라이브러리입니다. 2026년 현재 1,500+ 폰트가 SIL Open Font License(OFL) 또는 Apache 2.0 라이선스로 제공되어 상업·재배포·수정이 100% 자유롭습니다.",
@@ -10952,6 +10983,7 @@ const FREE: PickCategory = {
           alternatives: ["Google Fonts"],
           founded: "2011",
           hubSlug: "adobe-fonts",
+          koName: "어도비 폰트",
           detailContent: {
             longIntro: [
               "Adobe Fonts 는 Adobe Creative Cloud 구독자에게 추가 비용 없이 제공되는 폰트 라이브러리입니다. 2011년 Typekit 으로 출발해 2018년 Adobe Fonts 로 리브랜딩되었으며 2026년 현재 17,000+ 고품질 폰트를 제공합니다.",
@@ -11088,6 +11120,7 @@ const FREE: PickCategory = {
           alternatives: ["Pexels", "Pixabay"],
           founded: "2013",
           hubSlug: "unsplash",
+          koName: "언스플래시",
           detailContent: {
             longIntro: [
               "Unsplash 는 2013년 캐나다에서 출시된 고화질 무료 사진 사이트입니다. 2021년 Getty Images 가 인수했지만 Unsplash 라이선스(상업·수정·재배포 자유, 저작자 표시 의무 없음) 는 그대로 유지됩니다. 2026년 현재 500만+ 사진을 보유한 무료 스톡 사진의 사실상 표준.",
@@ -11221,6 +11254,7 @@ const FREE: PickCategory = {
           founded: "2014",
           korean: true,
           hubSlug: "pexels",
+          koName: "펙셀스",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -11299,6 +11333,7 @@ const FREE: PickCategory = {
           founded: "2010",
           korean: true,
           hubSlug: "pixabay",
+          koName: "픽사베이",
           detailContent: {
             longIntro: [
               "Pixabay 는 2010년 독일에서 출시된 무료 종합 미디어 사이트입니다. 사진뿐 아니라 일러스트·벡터·동영상·음악·효과음·GIF 까지 한 사이트에서 모두 제공합니다.",
@@ -11559,6 +11594,7 @@ const FREE: PickCategory = {
           alternatives: ["Pexels", "Coverr", "Pixabay"],
           founded: "2019",
           hubSlug: "mixkit",
+          koName: "믹스킷",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -12132,6 +12168,7 @@ const FREE: PickCategory = {
           alternatives: ["Lucide", "Heroicons"],
           founded: "2013",
           hubSlug: "flaticon",
+          koName: "플랫아이콘",
           detailContent: {
             longIntro: [
               "Flaticon 은 2013년 스페인 Freepik 그룹이 출시한 무료 아이콘 사이트입니다. 2026년 현재 1,400만+ 아이콘과 7만+ 스티커 팩을 보유한 전 세계 1위 아이콘 라이브러리입니다.",
@@ -12654,6 +12691,7 @@ const FREE: PickCategory = {
           founded: "2007",
           korean: true,
           hubSlug: "iconfinder",
+          koName: "아이콘파인더",
           detailContent: {
             longIntro: [
               "Iconfinder(iconfinder.com) 는 2007년 설립된 글로벌 아이콘 마켓플레이스로 디자이너·개발자가 사용할 수 있는 수백만 개 아이콘을 검색·다운로드할 수 있는 서비스입니다. 무료 아이콘과 유료 아이콘이 혼합되어 본인 프로젝트 요구사항에 맞춰 활용 가능합니다.",
@@ -12934,6 +12972,7 @@ const FREE: PickCategory = {
           imageUrl:
             "https://content-management-files.canva.com/c37135f6-6d9a-4920-b659-4f5e12698b8d/og-image-global-1200x630.jpg",
           hubSlug: "canva",
+          koName: "캔바",
           updatedAt: "2026-12-16",
           detailContent: {
             longIntro: [
@@ -13166,6 +13205,7 @@ const FREE: PickCategory = {
           alternatives: ["미리캔버스", "Gamma"],
           founded: "2018",
           hubSlug: "slidesgo",
+          koName: "슬라이드고",
           detailContent: {
             longIntro: [
               "Slidesgo 는 스페인 Freepik 그룹이 2018년 출시한 PPT 템플릿 전문 사이트입니다. Google Slides, PowerPoint, Canva 형식 모두 다운로드 가능한 PPT 템플릿을 무료·유료로 제공해 글로벌 1위 PPT 템플릿 사이트로 자리잡았습니다.",
@@ -13500,6 +13540,7 @@ const FREE: PickCategory = {
           alternatives: ["YouTube Audio Library"],
           founded: "2011",
           hubSlug: "bensound",
+          koName: "벤사운드",
           detailContent: {
             longIntro: [
               "Bensound 는 2011년 독립 작곡가 Benjamin Tissot 이 시작한 무료 BGM 사이트입니다. 한 작곡가의 작품 위주라 디자인 톤 일관성이 우수하고, 클래시컬·재즈·록·일렉트로닉·로파이 등 장르별로 정리되어 있습니다.",
@@ -13630,6 +13671,7 @@ const FREE: PickCategory = {
           alternatives: ["YouTube Audio Library", "Zapsplat"],
           founded: "2005",
           hubSlug: "freesound",
+          koName: "프리사운드",
           detailContent: {
             longIntro: [
               "Freesound 는 2005년 스페인 Universitat Pompeu Fabra(폼페우 파브라 대학교) 가 시작한 비영리 사운드 라이브러리입니다. 2026년 현재 60만+ 사운드 클립을 크리에이티브 커먼즈(CC0·CC-BY·CC-BY-NC) 라이선스로 제공합니다.",
@@ -13896,6 +13938,7 @@ const FREE: PickCategory = {
           alternatives: ["Coolors"],
           founded: "2007",
           hubSlug: "adobe-color",
+          koName: "어도비 컬러",
           detailContent: {
             longIntro: [
               "Adobe Color 는 Adobe 가 운영하는 공식 색상 팔레트 도구입니다. 2007년 Kuler 로 출발해 2014년 Adobe Color 로 리브랜딩되었으며, Adobe Creative Cloud 사용자와 연동되어 디자인 워크플로우의 표준 색상 도구로 자리잡았습니다.",
@@ -14483,6 +14526,7 @@ const COIN: PickCategory = {
           imageUrl:
             "https://s.tradingview.com/static/images/illustrations/main-page.jpg",
           hubSlug: "tradingview",
+          koName: "트레이딩뷰",
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (요금제 이름·가격 갱신(Essential·Plus·Premium·Ultimate, 연간 결제 월 $12.95~$199.95), 무료 한도(지표 2·차트 1·가격 알림 3), 환불 규정(연간 14일·월간 불가), 국내 주식 시세 무료는 지연, '30일 환불 보장'·'MAU 8천만·1위·표준' 등 틀리거나 근거 없는 표현 삭제)
           detailContent: {
             longIntro: [
@@ -15082,7 +15126,8 @@ const COIN: PickCategory = {
           alternatives: ["업비트", "빗썸"],
           founded: "2017",
           hubSlug: "binance",
-          seoTitle: "Binance 한국에서 써도 될까? 국내 미신고 해외 거래소 주의사항", // 경고 글이라 요금·사용법 제목 틀을 쓰지 않는다
+          koName: "바이낸스",
+          seoTitle: "바이낸스 (Binance) 한국에서 써도 될까? 국내 미신고 해외 거래소 주의사항", // 경고 글이라 요금·사용법 제목 틀을 쓰지 않는다
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (FIU 미신고 해외 사업자·2021년 원화·한국어 지원 중단·구글플레이 정책·레퍼럴 단속·미국 유죄 인정·고팍스 관계 반영, 가입 방법·USDT 송금·선물·BNB 할인 권유와 '한국 가입 가능·VPN 불필요·한국어 지원' 문구 삭제)
           detailContent: {
             longIntro: [
@@ -15182,7 +15227,8 @@ const COIN: PickCategory = {
           alternatives: ["업비트", "빗썸"],
           founded: "2018",
           hubSlug: "bybit",
-          seoTitle: "Bybit 한국에서 써도 될까? 국내 미신고 해외 거래소 주의사항", // 경고 글이라 요금·사용법 제목 틀을 쓰지 않는다
+          koName: "바이비트",
+          seoTitle: "바이비트 (Bybit) 한국에서 써도 될까? 국내 미신고 해외 거래소 주의사항", // 경고 글이라 요금·사용법 제목 틀을 쓰지 않는다
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (FIU 미신고 해외 사업자·구글플레이 차단·레퍼럴 단속·국내법 보호 부재 반영, 가입 방법·레퍼럴·선물 거래 권유와 '한국어 1티어·VPN 불필요' 문구 삭제, 2025년 해킹 사고 추가)
           detailContent: {
             longIntro: [
@@ -15386,6 +15432,7 @@ const COIN: PickCategory = {
           founded: "2014",
           korean: true,
           hubSlug: "coingecko",
+          koName: "코인게코",
           detailContent: {
             longIntro: [
               "CoinGecko 는 2014년 싱가포르에서 출시된 무료 코인 시세·데이터 사이트입니다. CoinMarketCap 과 함께 글로벌 코인 데이터 양강 구도를 형성하며 광고가 적고 데이터 가독성이 좋다는 평가가 일관적입니다.",
@@ -15522,6 +15569,7 @@ const COIN: PickCategory = {
           founded: "2013",
           korean: true,
           hubSlug: "coinmarketcap",
+          koName: "코인마켓캡",
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (공포·탐욕 지수 출처 오류(Alternative.me → CMC 자체 지수) 수정, API 요금표 갱신(Basic 월 15,000 크레딧·Builder $29 등), 근거 없는 '표준·1티어·가장 먼저 등록·1만+'·김치프리미엄 수치·매매 전략 삭제)
           detailContent: {
             longIntro: [
@@ -15745,6 +15793,7 @@ const COIN: PickCategory = {
           alternatives: ["네이버 증권", "finviz"],
           founded: "1997",
           hubSlug: "yahoo-finance",
+          koName: "야후 파이낸스",
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 ('100% 무료·CSV 무료' 오류 → 유료 Bronze·Silver·Gold 요금, CSV 내려받기는 Gold 전용, yfinance 비공식·개인 용도 명시, 근거 없는 '글로벌 1위·1티어·40,000+ 종목'·종목 추천 삭제)
           detailContent: {
             longIntro: [
@@ -15857,6 +15906,7 @@ const COIN: PickCategory = {
           alternatives: ["Yahoo Finance", "TradingView"],
           founded: "2007",
           hubSlug: "finviz",
+          koName: "핀비즈",
           updatedAt: "2026-12-16", // 2026년 12월 기준으로 다시 씀 (무료 시세 지연 15분 → 1분, Elite 기능표 반영·없는 백테스트 삭제, 무료·Elite 차이(재무 3년/10년·내보내기·알림), 근거 없는 '1등·1티어·9,000+' 삭제)
           detailContent: {
             longIntro: [
@@ -16080,6 +16130,7 @@ const COIN: PickCategory = {
           alternatives: ["CryptoQuant", "Dune"],
           founded: "2018",
           hubSlug: "glassnode",
+          koName: "글래스노드",
           detailContent: {
             longIntro: [
               "Glassnode 는 2018년 스위스에서 출시된 비트코인·이더리움 온체인 분석 플랫폼입니다. BTC·ETH 온체인 지표의 사실상 표준으로 자리잡았으며, SOPR·MVRV·HODL Waves 같은 학술 논문에 인용되는 지표를 다수 보유합니다.",
@@ -16491,6 +16542,7 @@ const COIN: PickCategory = {
           founded: "2018",
           korean: true,
           hubSlug: "cryptoquant",
+          koName: "크립토퀀트",
           detailContent: {
             longIntro: [
               "CryptoQuant 는 2018년 한국 스타트업이 만든 글로벌 온체인 데이터 분석 플랫폼입니다. 한국 발 코인 데이터 회사 중 가장 글로벌 인지도가 높은 사례.",
@@ -16766,6 +16818,7 @@ const COIN: PickCategory = {
           founded: "2019",
           korean: true,
           hubSlug: "nansen",
+          koName: "난센",
           detailContent: {
             longIntro: [
               "Nansen(nansen.ai) 은 2019년 설립된 온체인 데이터 분석 1티어 플랫폼으로 이더리움·솔라나·BNB·아비트럼·폴리곤 등 주요 체인의 지갑·거래·NFT·DeFi 데이터를 분석해 본인이 시장 인사이트를 얻을 수 있게 도와주는 도구입니다.",
@@ -16873,6 +16926,7 @@ const COIN: PickCategory = {
           founded: "2020",
           korean: true,
           hubSlug: "arkham",
+          koName: "아캄",
           detailContent: {
             longIntro: [
               "Arkham(arkhamintelligence.com) 은 2020년 설립된 온체인 지갑 라벨링·식별 플랫폼으로 본인이 특정 지갑·거래소·기관·개인의 온체인 거래를 추적·분석할 수 있는 도구입니다. Nansen 과 함께 본격 온체인 분석 1티어로 분류됩니다.",
@@ -17075,6 +17129,7 @@ const COIN: PickCategory = {
           founded: "2023",
           korean: true,
           hubSlug: "hyperliquid",
+          koName: "하이퍼리퀴드",
           detailContent: {
             longIntro: [
               "Hyperliquid(hyperliquid.xyz) 는 2023년 출범한 자체 L1 블록체인 기반 영구 선물(Perpetual) 분산거래소(Perp DEX) 로 최근 글로벌 코인 시장에서 가장 활성도 높은 신생 DEX 중 하나입니다.",
@@ -21709,6 +21764,7 @@ const STUDY: PickCategory = {
           founded: "2015",
           korean: true,
           hubSlug: "kmooc",
+          koName: "케이무크",
           pageType: "apply",
           detailContent: {
             longIntro: [
@@ -22109,6 +22165,7 @@ const STUDY: PickCategory = {
           founded: "2012",
           korean: true,
           hubSlug: "coursera",
+          koName: "코세라",
           detailContent: {
             longIntro: [
               "Coursera(coursera.org) 는 2012년 스탠포드 대학 교수들이 설립한 글로벌 MOOC 1티어 플랫폼입니다. 스탠포드·예일·프린스턴·미시간·존스홉킨스 같은 세계 주요 대학과 구글·메타·IBM·아마존 같은 글로벌 기업의 강의를 한 사이트에서 수강할 수 있는 서비스입니다.",
@@ -25300,6 +25357,7 @@ const DEV: PickCategory = {
           founded: "2008",
           korean: true,
           hubSlug: "stackoverflow",
+          koName: "스택오버플로우",
           detailContent: {
             longIntro: [
               "Stack Overflow(stackoverflow.com) 는 2008년 설립된 글로벌 1티어 개발자 Q&A 커뮤니티로 거의 모든 프로그래밍 언어·프레임워크·도구의 질문·답변이 누적되어 있는 사이트입니다. 한국 개발자가 일상 개발 중 오류·문제 발생 시 가장 자주 검색·참고하는 1차 출처입니다.",
@@ -25404,6 +25462,7 @@ const DEV: PickCategory = {
           founded: "2012",
           korean: true,
           hubSlug: "figma",
+          koName: "피그마",
           detailContent: {
             longIntro: [
               "Figma(figma.com) 는 2012년 설립된 웹 기반 UI·UX 디자인·프로토타입 도구로 2022년 Adobe 인수 시도(이후 인수 무산) 가 있을 정도로 디자인 협업 시장의 1티어 플랫폼입니다. 한국 IT 회사·스타트업·디자이너가 가장 많이 쓰는 디자인 도구로 자리 잡았습니다.",
@@ -25522,6 +25581,7 @@ const DEV: PickCategory = {
           founded: "2013",
           korean: true,
           hubSlug: "photopea",
+          koName: "포토피아",
           detailContent: {
             longIntro: [
               "Photopea(photopea.com) 는 2013년 체코 개발자 Ivan Kutskir 이 출범시킨 웹 기반 무료 이미지 편집 도구로 Adobe Photoshop 의 거의 모든 기능을 무료로 제공하는 차별화된 서비스입니다. PSD 파일을 직접 열고 편집·저장할 수 있어 Photoshop 라이선스가 없는 사용자에게 본격적인 대안이 됩니다.",
@@ -26626,6 +26686,7 @@ const SHOPPING: PickCategory = {
           founded: "2014",
           korean: true,
           hubSlug: "ssg",
+          koName: "쓱닷컴",
           updatedAt: "2026-12-16", // 2026.12 신세계몰 분할 반영, "SSG.COM 유니버스 멤버십" → 쓱세븐클럽(2026.1, 월 2,900원·7%), 유니버스 클럽 종료, 쓱배송 명칭 변경(2025.3), 새벽배송 CJ대한통운 전담·마감 23시·도착 7시 반영, "1티어" 삭제
           detailContent: {
             longIntro: [
@@ -27097,12 +27158,14 @@ export function categoryUpdatedAt(c: PickCategory): string {
 // 항목마다 더 나은 제목이 있으면 seoTitle 로 직접 지정한다.
 // ---------------------------------------------------------------------------
 // 해외 서비스는 "한국 결제"(원화·국내 카드 가능 여부)가 궁금하고, 국내 서비스는 그냥 "결제"
+// 검색 제목·설명에 쓰는 이름 — 한글 이름이 있으면 사이트 표기("파파고 (Papago)")처럼 한글을 앞에
+export const searchName = (it: PickItem) => (it.koName ? `${it.koName} (${it.name})` : it.name);
 const payment = (it: PickItem) => (it.domestic ? "결제" : "한국 결제");
 const TOOL_TITLE: Record<Pricing, (item: PickItem) => string> = {
   // 한국어 지원이 확인된 항목만 제목에 "한국어 지원"을 쓴다 (모르는 걸 약속하지 않는다)
-  free: (it) => `${it.name} 어떻게 쓰나요? 무료 사용법·${it.korean ? "한국어 지원" : "주요 기능"}·대안`,
-  freemium: (it) => `${it.name} 무료로 어디까지? 요금제·사용법·${payment(it)}`,
-  paid: (it) => `${it.name} 요금은 얼마? 플랜 비교·사용법·${payment(it)}`,
+  free: (it) => `${searchName(it)} 어떻게 쓰나요? 무료 사용법·${it.korean ? "한국어 지원" : "주요 기능"}·대안`,
+  freemium: (it) => `${searchName(it)} 무료로 어디까지? 요금제·사용법·${payment(it)}`,
+  paid: (it) => `${searchName(it)} 요금은 얼마? 플랜 비교·사용법·${payment(it)}`,
 };
 
 // 설명 첫 문장에 넣을 가격 답 — 항목의 pricingNote 가 가장 짧고 정확하다. 없으면 가격 분류 이름.
@@ -27124,45 +27187,46 @@ function contentSummary(item: PickItem): string {
 }
 
 export function hubMeta(item: PickItem, categorySlug = ""): { title: string; description: string } {
+  const name = searchName(item);
   const alt = item.alternatives?.slice(0, 3).join("·") ?? ""; // 비면 설명에서 대안 문구를 뺀다 (빈 "()" 방지)
   const year = hubUpdatedAt(item).slice(0, 4);
   if (item.ended) {
     return {
-      title: item.seoTitle ?? `${item.name} 서비스 종료 안내 — 종료 일정·대체 서비스`,
-      description: `${item.name} 는 ${item.ended.date} 서비스가 종료되었습니다. ${item.ended.note}`,
+      title: item.seoTitle ?? `${name} 서비스 종료 안내 — 종료 일정·대체 서비스`,
+      description: `${name} 는 ${item.ended.date} 서비스가 종료되었습니다. ${item.ended.note}`,
     };
   }
   const sub = item.subItems?.length ?? 0;
   if (sub > 0) {
     return {
-      title: item.seoTitle ?? `${item.name} 신청 가능 항목 — ${sub}가지`,
-      description: `${item.name} 에서 신청·이용할 수 있는 ${sub}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${item.blurb}`,
+      title: item.seoTitle ?? `${name} 신청 가능 항목 — ${sub}가지`,
+      description: `${name} 에서 신청·이용할 수 있는 ${sub}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${item.blurb}`,
     };
   }
   const type = pickPageType(item, categorySlug);
   if (type === "apply") {
     return {
-      title: item.seoTitle ?? `${item.name} 신청 방법·대상·문의처 — ${year} 이용 안내`,
-      description: `${item.name} 이용 안내 — ${item.blurb} 누가 이용할 수 있는지, 신청 방법과 순서, 자주 묻는 질문${alt ? `, 비슷한 공공 서비스(${alt})` : ""}까지 정리.`,
+      title: item.seoTitle ?? `${name} 신청 방법·대상·문의처 — ${year} 이용 안내`,
+      description: `${name} 이용 안내 — ${item.blurb} 누가 이용할 수 있는지, 신청 방법과 순서, 자주 묻는 질문${alt ? `, 비슷한 공공 서비스(${alt})` : ""}까지 정리.`,
     };
   }
   if (type === "exchange") {
     // 거래소는 쓰는 것 자체는 무료라도 거래 수수료가 있다 — "무료 사용법" 대신 수수료·입금 은행·주의사항을 묻는 제목
     return {
-      title: item.seoTitle ?? `${item.name} 수수료·입금 방법·주의사항 — ${year}`,
-      description: `${item.name} 수수료: ${priceAnswer(item)}. ${item.blurb} ${contentSummary(item)}`.trim(),
+      title: item.seoTitle ?? `${name} 수수료·입금 방법·주의사항 — ${year}`,
+      description: `${name} 수수료: ${priceAnswer(item)}. ${item.blurb} ${contentSummary(item)}`.trim(),
     };
   }
   if (type === "lookup") {
     return {
-      title: item.seoTitle ?? `${item.name} 이용 방법·조회 안내 — ${year} 공식 사이트`,
-      description: `${item.name} 이용 안내 — ${item.blurb} 무엇을 찾아볼 수 있는지, 이용 방법, 자주 묻는 질문${alt ? `, 비슷한 공식 사이트(${alt})` : ""}까지 정리.`,
+      title: item.seoTitle ?? `${name} 이용 방법·조회 안내 — ${year} 공식 사이트`,
+      description: `${name} 이용 안내 — ${item.blurb} 무엇을 찾아볼 수 있는지, 이용 방법, 자주 묻는 질문${alt ? `, 비슷한 공식 사이트(${alt})` : ""}까지 정리.`,
     };
   }
   const korean = item.korean ? " · 한국어 지원" : "";
   return {
     title: item.seoTitle ?? TOOL_TITLE[item.pricing](item),
-    description: `${item.name} 가격: ${priceAnswer(item)}${korean}. ${item.blurb} ${contentSummary(item)}`.trim(),
+    description: `${name} 가격: ${priceAnswer(item)}${korean}. ${item.blurb} ${contentSummary(item)}`.trim(),
   };
 }
 

@@ -201,6 +201,21 @@ test("국내 서비스 가격 제목은 '한국 결제'가 아니라 '결제'로
   }
 });
 
+test("영어 이름 서비스는 검색 제목·설명에 한글 이름을 앞에 같이 쓴다 (예: 클로드 (Claude))", () => {
+  const ko = item({ name: "Claude", koName: "클로드", pricing: "freemium" });
+  assert.match(hubMeta(ko).title, /^클로드 \(Claude\) 무료로 어디까지\?/);
+  assert.match(hubMeta(ko).description, /^클로드 \(Claude\) 가격:/);
+  for (const e of listHubs()) {
+    const { koName, name } = e.item;
+    if (!koName) continue;
+    assert.match(koName, /[가-힣]/, `${name}: koName 은 한글`);
+    assert.doesNotMatch(name, /[가-힣]/, `${name}: 이름에 이미 한글이 있으면 koName 불필요`);
+    assert.doesNotMatch(name, /\(/, `${name}: 이름에 괄호가 있으면 "소라 (Sora (OpenAI))"처럼 겹친다`);
+    // seoTitle 로 직접 쓴 제목도 한글 이름을 빠뜨리지 않는다
+    assert.ok(hubMeta(e.item, e.categorySlug).title.includes(koName), `${name}: 제목에 ${koName} 없음`);
+  }
+});
+
 console.log("검색 제목·설명 (SEO)");
 
 test("일반 서비스 제목은 가격에 따라 검색자의 질문으로 시작한다", () => {

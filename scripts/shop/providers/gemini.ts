@@ -3,7 +3,8 @@
 import { recordUsage } from "../usage";
 import { MISSING, describeError, type CheckResult, type Secrets } from "./types";
 
-const HOST = "https://generativelanguage.googleapis.com/v1beta";
+export const GEMINI_HOST = "https://generativelanguage.googleapis.com/v1beta";
+const HOST = GEMINI_HOST;
 
 export async function checkGemini(secrets: Secrets): Promise<CheckResult> {
   const key = secrets.GEMINI_API_KEY;
@@ -175,7 +176,7 @@ type GeminiResponse = {
 // - temperature/top_p 는 3.x 에서 "deprecated and ignored" → 보내지 않음
 // - thinkingLevel "low": 응답 속도 우선 (3.8-flash 는 low/medium/high, lite 는 minimal~high 지원).
 //   지원하지 않는 모델이 거부하면 thinking 설정 없이 재시도한다.
-function buildBody(prompt: string, opts: GeminiOptions, withThinking: boolean) {
+export function buildBody(prompt: string, opts: GeminiOptions, withThinking: boolean) {
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {

@@ -30,6 +30,8 @@ import {
 import { logoCandidates } from "@/components/SiteLogo";
 import { pickVisit } from "@/components/PickEnded";
 import { changedPaths, pickPageFingerprints } from "./ops/picks-indexnow";
+import { COMPARISONS } from "@/lib/comparisons";
+import { CHECKLISTS } from "@/lib/checklists";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -266,6 +268,32 @@ test("배포 워크플로가 재시작 뒤에 IndexNow 알림을 보내고, 직�
   assert.match(wf, /fetch-depth: 2/);
   assert.ok(wf.indexOf("scripts/ops/picks-indexnow.ts") > wf.indexOf("name: Restart"));
   assert.match(wf, /IndexNow 알림 \(주소모음\)\n\s+continue-on-error: true/);
+});
+
+console.log("비교 글 (/picks/vs)");
+
+test("비교 글이 가리키는 주소모음·체크리스트 페이지가 실제로 있다 (깨진 링크 방지)", () => {
+  const hubs = new Set(listHubs().map((e) => `${e.categorySlug}/${e.hubSlug}`));
+  const checklists = new Set(CHECKLISTS.map((c) => c.slug));
+  for (const c of COMPARISONS) {
+    for (const side of [c.a, c.b]) {
+      if (side.pickRef) assert.ok(hubs.has(`${side.pickRef.category}/${side.pickRef.hub}`), `${c.slug}: ${side.name}`);
+    }
+    for (const r of c.relatedPicks ?? []) assert.ok(hubs.has(`${r.category}/${r.hub}`), `${c.slug}: ${r.label}`);
+    for (const r of c.relatedChecklists ?? []) assert.ok(checklists.has(r.slug), `${c.slug}: ${r.label}`);
+  }
+});
+
+test("비교 글 주소는 겹치지 않고, 날짜는 YYYY-MM-DD 다", () => {
+  const slugs = COMPARISONS.map((c) => c.slug);
+  assert.equal(new Set(slugs).size, slugs.length);
+  for (const c of COMPARISONS) assert.match(c.updatedAt, /^\d{4}-\d{2}-\d{2}$/, c.slug);
+});
+
+test("2026-12 이후 새 비교 글은 점수마다 근거(note)가 있다 (근거 없는 점수 금지)", () => {
+  for (const c of COMPARISONS.filter((x) => x.publishedAt >= "2026-12-16")) {
+    for (const s of c.scores) assert.ok(s.note && s.note.length >= 10, `${c.slug}: ${s.label}`);
+  }
 });
 
 console.log("NotebookLM 이름 변경");

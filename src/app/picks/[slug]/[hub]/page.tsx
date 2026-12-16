@@ -359,7 +359,8 @@ function RichDetailBody({
   detail: DetailContent;
   pageType: PickPageType;
 }) {
-  const isPublic = pageType !== "tool"; // 공공 신청·조회 사이트는 "가격 플랜" 대신 "이용 비용"
+  // 공공 신청·조회 사이트는 "이용 비용", 거래소는 "수수료"
+  const pricingHeading = { tool: "💰 가격 플랜 비교", apply: "💰 이용 비용", lookup: "💰 이용 비용", exchange: "💰 수수료" }[pageType];
   return (
     <>
       <HeroSection item={item} />
@@ -398,7 +399,7 @@ function RichDetailBody({
       {detail.pricingPlans && detail.pricingPlans.length > 0 && (
         <section className="mb-10">
           <h2 className="text-xl font-bold mb-4 text-neutral-800 dark:text-neutral-200 border-l-4 border-brand pl-3">
-            {isPublic ? "💰 이용 비용" : "💰 가격 플랜 비교"}
+            {pricingHeading}
           </h2>
           <div className="grid sm:grid-cols-3 gap-3">
             {detail.pricingPlans.map((p, i) => (

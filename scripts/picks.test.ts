@@ -168,6 +168,22 @@ test("항목의 pageType 은 분류 기본값보다 우선한다", () => {
   assert.equal(pickPageType(item({}), "ai"), "tool");
 });
 
+test("국내 거래소는 '무료 사용법'이 아니라 수수료·입금·주의사항 제목을 쓴다", () => {
+  const ex = item({ name: "X거래소", pricing: "free", pricingNote: "원화마켓 수수료 0.05%", pageType: "exchange" });
+  assert.match(hubMeta(ex).title, /^X거래소 수수료·입금 방법·주의사항 — \d{4}$/);
+  assert.match(hubMeta(ex).description, /^X거래소 수수료: 원화마켓 수수료 0\.05%\./);
+  const domestic = PICK_CATEGORIES.find((c) => c.slug === "coin")!.groups.find((g) => g.title.includes("거래소 (국내)"))!;
+  for (const it of domestic.items) {
+    assert.equal(pickPageType(it, "coin"), "exchange", it.name);
+    assert.doesNotMatch(hubMeta(it, "coin").title, /무료/, it.name);
+  }
+});
+
+test("민간 서비스(로톡)는 공공 사이트 제목('공식 사이트')을 쓰지 않는다", () => {
+  const lawtalk = listHubs().find((e) => e.hubSlug === "lawtalk")!;
+  assert.doesNotMatch(hubMeta(lawtalk.item, "law").title, /공식 사이트|조회 안내/);
+});
+
 console.log("검색 제목·설명 (SEO)");
 
 test("일반 서비스 제목은 가격에 따라 검색자의 질문으로 시작한다", () => {

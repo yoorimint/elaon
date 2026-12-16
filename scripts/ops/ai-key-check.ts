@@ -7,6 +7,8 @@ import { loadSecrets } from "../shop/db";
 import { checkClaude, claudeGenerate } from "../shop/providers/claude";
 import { checkGemini, geminiGenerate } from "../shop/providers/gemini";
 import type { Secrets } from "../shop/providers/types";
+import { generate } from "../shop/providers/llm";
+import { CARD_AI_OPTIONS, KEYWORD_SCHEMA, keywordPrompt, parseKeywordAnswer } from "../shop/post-cards-core";
 
 const PROMPT = "숫자 1 만 답하세요.";
 
@@ -38,6 +40,29 @@ async function main() {
   const c = await checkClaude(secrets);
   console.log(`${c.ok ? "✅" : "❌"} Claude 연결: ${scrub(c.message, secrets)}`);
   if (c.ok) await tryGenerate("Claude", secrets, () => claudeGenerate(secrets, PROMPT, { maxOutputTokens: 20 }));
+
+  await cardAiTrial(secrets);
+}
+
+// 상품 카드 AI 실전 시험: 매시 카드 고르기(scripts/shop/post-cards-run.ts)와 같은 호출 조건으로 테스트 글 하나의 검색어를 묻는다.
+// 글·카드는 만들지도 저장하지도 않는다. 모델별 실패 사유는 providers 가 "↪ … 실패" 줄로 찍는다.
+// 12/16: 후드 필터 글 첫 시도가 350초 걸리고 "다음에 다시"로 끝나 원인을 보려고 추가.
+const TRIAL_TITLE = "주방 후드 필터 기름때 청소, 금속망을 빼서 씻고 말리는 순서";
+const TRIAL_EXCERPT =
+  "주방 후드 아래 금속망에 기름때가 끼었다면, 후드를 식히고 전원을 차단한 뒤 망을 빼세요. 설명서에서 손세척을 허용한 기름망은 중성 주방세제로 씻고, 망과 테두리까지 완전히 말려 다시 끼워요.";
+
+async function cardAiTrial(secrets: Secrets) {
+  console.log("--- 상품 카드 AI 실전 시험 (카드 고르기와 같은 조건 CARD_AI_OPTIONS, 테스트 글 — 저장 안 함)");
+  const t0 = Date.now();
+  try {
+    const r = await generate(secrets, keywordPrompt(TRIAL_TITLE, TRIAL_EXCERPT), { ...CARD_AI_OPTIONS, jsonSchema: KEYWORD_SCHEMA });
+    const ans = parseKeywordAnswer(r.text);
+    const sec = Math.round((Date.now() - t0) / 1000);
+    console.log(`${ans ? "✅" : "❌"} 카드 검색어: ${ans ? JSON.stringify(ans.keyword) : "응답 모양이 틀림"} (모델 ${r.model ?? "?"}, ${sec}초)`);
+  } catch (e) {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    console.log(`❌ 카드 검색어 실패 (${sec}초): ${scrub(e instanceof Error ? e.message : String(e), secrets)}`);
+  }
 }
 
 main().catch((e) => {

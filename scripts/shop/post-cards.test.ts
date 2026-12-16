@@ -13,6 +13,7 @@ import { SEARCH_CALLS_PER_HOUR } from "@/lib/coupang-limits";
 import { CARD_HREF_PATTERN, toContextCard } from "@/lib/post-cards";
 import type { ShopManualBlock } from "@/lib/shop-post-types";
 import {
+  CARD_AI_OPTIONS,
   CARD_IMAGE_SIZE,
   KEYWORD_SCHEMA,
   PICK_SCHEMA,
@@ -530,6 +531,12 @@ async function main() {
       server.close();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  await test("AI 호출 조건: 강한 모델이 다 막혀도 lite 로 내려가고, 매시 실행·키점검 시험이 같은 조건을 쓴다 (12/16 후드 글 보류)", () => {
+    assert.equal(CARD_AI_OPTIONS.strongOnly, false);
+    assert.match(readFileSync("scripts/shop/post-cards-run.ts", "utf8"), /\.\.\.CARD_AI_OPTIONS/);
+    assert.match(readFileSync("scripts/ops/ai-key-check.ts", "utf8"), /\.\.\.CARD_AI_OPTIONS/);
   });
 
   console.log(`\n글 맞춤 상품 카드 테스트 ${passed}개 통과`);

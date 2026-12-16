@@ -296,6 +296,12 @@ test("2026-12 이후 새 비교 글은 점수마다 근거(note)가 있다 (근�
   }
 });
 
+test("점수 설명에 하지 않은 집계('사용자 평가 종합')를 적지 않는다", () => {
+  const src = readFileSync("src/app/picks/vs/[slug]/page.tsx", "utf8");
+  assert.doesNotMatch(src, /사용자 평가를 종합/);
+  assert.match(src, /이 사이트의 평가/);
+});
+
 console.log("NotebookLM 이름 변경");
 
 test("NotebookLM 은 Gemini Notebook 으로 이름·주소가 바뀌고 예전 상세 주소는 유지한다", () => {

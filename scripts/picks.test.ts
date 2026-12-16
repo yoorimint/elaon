@@ -32,6 +32,7 @@ import { pickVisit } from "@/components/PickEnded";
 import { changedPaths, pickPageFingerprints } from "./ops/picks-indexnow";
 import { COMPARISONS } from "@/lib/comparisons";
 import { CHECKLISTS } from "@/lib/checklists";
+import { comparisonLengthIssues, pickLengthIssues } from "./content-length";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -294,6 +295,35 @@ test("2026-12 이후 새 비교 글은 점수마다 근거(note)가 있다 (근�
   for (const c of COMPARISONS.filter((x) => x.publishedAt >= "2026-12-16")) {
     for (const s of c.scores) assert.ok(s.note && s.note.length >= 10, `${c.slug}: ${s.label}`);
   }
+});
+
+test("점수 설명에 하지 않은 집계('사용자 평가 종합')를 적지 않는다", () => {
+  const src = readFileSync("src/app/picks/vs/[slug]/page.tsx", "utf8");
+  assert.doesNotMatch(src, /사용자 평가를 종합/);
+  assert.match(src, /이 사이트의 평가/);
+});
+
+// 근거 없이 쓰기 쉬운 순위·과장 표현. 사실 재확인을 마친 글(updatedAt 있음)부터 막고, 나머지는 재확인하며 걷어 낸다.
+const UNSUPPORTED_CLAIMS = /1티어|압도|업계 최고|국내 최고|세계 최고/;
+
+test("사실 재확인을 마친 항목·비교 글에는 근거 없는 순위·과장 표현이 없다", () => {
+  for (const it of allItems().filter((x) => x.updatedAt)) {
+    assert.doesNotMatch(JSON.stringify(it), UNSUPPORTED_CLAIMS, it.name);
+  }
+  for (const c of COMPARISONS.filter((x) => x.updatedAt >= "2026-12-16")) {
+    assert.doesNotMatch(JSON.stringify(c), UNSUPPORTED_CLAIMS, c.slug);
+  }
+});
+
+test("오늘 이후 쓰거나 다시 쓴 글은 기존 양식 길이를 넘지 않는다 (통글 방지)", () => {
+  const problems: string[] = [];
+  for (const it of allItems().filter((x) => x.updatedAt)) {
+    for (const p of pickLengthIssues(it)) problems.push(`${it.name} ${p}`);
+  }
+  for (const c of COMPARISONS.filter((x) => x.updatedAt >= "2026-12-16")) {
+    for (const p of comparisonLengthIssues(c)) problems.push(`${c.slug} ${p}`);
+  }
+  assert.equal(problems.length, 0, `길이 초과 ${problems.length}곳:\n` + problems.slice(0, 40).join("\n"));
 });
 
 console.log("NotebookLM 이름 변경");

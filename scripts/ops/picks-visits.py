@@ -13,6 +13,9 @@ import os
 import sys
 import urllib.request
 
+# 상세 페이지 순위를 몇 개까지 찍을지 — 사실 재확인 순서를 정할 때 쓴다 (주소·숫자만 출력)
+DETAIL_TOP = 80
+
 PAGE = 1000  # PostgREST 한 번 응답 최대 줄 수
 
 
@@ -35,9 +38,9 @@ def summarize(rows: list[dict]) -> list[str]:
     out.append("\n[분류별]")
     for k, n in collections.Counter(part(r["landing_path"], 2) for r in picks).most_common(15):
         out.append(f"  {k}: {n}")
-    out.append("\n[상세 페이지 상위 20]")
+    out.append(f"\n[상세 페이지 상위 {DETAIL_TOP}]")
     detail = [r for r in picks if r["landing_path"].strip("/").count("/") >= 2]
-    for k, n in collections.Counter(part(r["landing_path"], 3) for r in detail).most_common(20):
+    for k, n in collections.Counter(part(r["landing_path"], 3) for r in detail).most_common(DETAIL_TOP):
         out.append(f"  {k}: {n}")
     out.append("\n[유입 도메인]")
     for k, n in collections.Counter(domain(r.get("referrer")) for r in picks).most_common(10):

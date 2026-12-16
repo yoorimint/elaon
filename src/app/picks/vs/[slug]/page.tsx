@@ -132,7 +132,9 @@ export default function ComparisonDetailPage({
             📊 능력별 점수 비교
           </h2>
           <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-4">
-            10점 만점. 공식 발표 + 한국 사용자 평가를 종합한 본 가이드 기준.
+            {/* 점수는 이 사이트의 평가다 — 집계하지 않은 "사용자 평가 종합" 같은 말을 쓰지 않는다 */}
+            10점 만점. 공식 안내와 기능 차이를 바탕으로 한 이 사이트의 평가입니다.
+            {c.scores.every((s) => s.note) && " 항목별 근거는 점수 아래에 적었습니다."}
           </p>
           <div className="space-y-3">
             {c.scores.map((s) => (

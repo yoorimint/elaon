@@ -54,7 +54,14 @@ export type PickItem = {
   imageUrl?: string;    // 큰 미리보기 이미지 (OG image 등, 16:9 비율 권장)
   logoUrl?: string;     // 공식 로고 주소. 자동 아이콘(icon.horse)이 글자 타일로 나올 때만 지정 (/img/picks/... 권장)
   ended?: EndedNotice;  // 서비스 종료. 항목을 지우지 않고 종료 안내만 표시
+  pageType?: PickPageType; // 상세 페이지 제목 틀. 비우면 분류 기본값(PAGE_TYPE_BY_CATEGORY)
 };
+
+// 상세 페이지 제목 틀
+//   tool   — 일반 서비스·앱: "사용법·가격·한국 결제 — 완벽 가이드"
+//   apply  — 공공 신청형(지원금·환급·법률상담 등): "신청 방법·대상·문의처 — 이용 안내"
+//   lookup — 공식 조회형(통계·법령·공시·병원 정보 등): "이용 방법·조회 안내 — 공식 사이트"
+export type PickPageType = "tool" | "apply" | "lookup";
 
 // 서비스 종료 안내 — 목록·상세 화면에 "서비스 종료" 배지와 안내문으로 표시된다.
 export type EndedNotice = {
@@ -18368,6 +18375,7 @@ const COIN: PickCategory = {
           founded: "1999",
           korean: true,
           hubSlug: "dart",
+          pageType: "lookup",
           detailContent: {
             longIntro: [
               "DART(Data Analysis, Retrieval and Transfer System) 는 금융감독원이 운영하는 공식 전자공시 시스템. 1999년 도입 이후 한국 모든 상장사·외부감사 대상 기업의 공시 데이터를 무료 제공.",
@@ -18503,6 +18511,7 @@ const COIN: PickCategory = {
           founded: "1956",
           korean: true,
           hubSlug: "krx-data",
+          pageType: "lookup",
           detailContent: {
             longIntro: [
               "KRX 정보데이터시스템은 한국거래소(KRX) 공식 데이터 포털. 한국 주식·지수·파생·ETF 의 시·고·저·종·거래량 등 일별 데이터가 CSV 로 다운로드 가능.",
@@ -18776,6 +18785,7 @@ const COIN: PickCategory = {
           founded: "2025",
           korean: true,
           hubSlug: "nextrade",
+          pageType: "lookup",
           logoUrl: "/img/picks/nextrade.png", // 공식 /images/favicon.ico (256px)
           detailContent: {
             longIntro: [
@@ -22243,6 +22253,7 @@ const TRAVEL: PickCategory = {
           founded: "1997",
           korean: true,
           hubSlug: "visitkorea",
+          pageType: "lookup",
           detailContent: {
             longIntro: [
               "대한민국 구석구석(korean.visitkorea.or.kr) 은 한국관광공사가 운영하는 국내 여행 정보 서비스입니다. 공사는 1997년 누리집에서 여행 정보를 제공하기 시작했고, 2011년 모바일 앱을 냈으며, 2018년 반응형 웹으로 통합해 지금의 모습이 되었습니다. 2025년 7월 말 회원 100만 명을 넘었다고 공사가 밝혔습니다.",
@@ -23172,6 +23183,7 @@ const STUDY: PickCategory = {
           founded: "2015",
           korean: true,
           hubSlug: "kmooc",
+          pageType: "apply",
           detailContent: {
             longIntro: [
               "K-MOOC(kmooc.kr) 은 교육부와 국가평생교육진흥원이 2015년 시작한 한국형 MOOC(Massive Open Online Course) 플랫폼입니다. 서울대·연세대·고려대·KAIST·포항공대 같은 국내 주요 대학과 공공 기관·정부 부처의 강의를 누구나 무료로 수강할 수 있는 공공 서비스입니다.",
@@ -23452,6 +23464,7 @@ const STUDY: PickCategory = {
           founded: "2020",
           korean: true,
           hubSlug: "digital-baeumteo",
+          pageType: "apply",
           logoUrl: "/img/picks/digital-baeumteo.png", // 공식 하단 로고의 문양 부분 (favicon 은 16px 뿐)
           detailContent: {
             longIntro: [
@@ -25546,6 +25559,7 @@ const LAW: PickCategory = {
           founded: "1987",
           korean: true,
           hubSlug: "klac",
+          pageType: "apply",
           detailContent: {
             longIntro: [
               "대한법률구조공단(klac.or.kr) 은 1987년 설립된 법무부 산하 공익 법인으로 한국 시민의 법률 권익 보호를 위한 무료 법률상담·무료 변호사 대리·법률 교육 같은 공익적 법률 서비스를 제공합니다.",
@@ -25691,6 +25705,7 @@ const LAW: PickCategory = {
           founded: "2026",
           korean: true,
           hubSlug: "helplaw24",
+          pageType: "apply",
           logoUrl: "/img/picks/helplaw24.png", // 공식 헤더 로고의 문양 부분 (사이트 favicon 이 16px 뿐)
           detailContent: {
             longIntro: [
@@ -25993,6 +26008,7 @@ const HEALTH: PickCategory = {
           founded: "2000",
           korean: true,
           hubSlug: "hira",
+          pageType: "lookup",
           detailContent: {
             longIntro: [
               "HIRA(건강보험심사평가원, hira.or.kr) 는 2000년 설립된 한국 건강보험심사평가원의 공식 사이트로 한국 의료기관·약국·의료기관 평가·비급여 진료비 같은 의료 정보의 1차 공식 출처 중 하나입니다.",
@@ -26191,6 +26207,7 @@ const HEALTH: PickCategory = {
           founded: "2013",
           korean: true,
           hubSlug: "nedrug-mfds",
+          pageType: "lookup",
           detailContent: {
             longIntro: [
               "식약처 의약품안전나라(nedrug.mfds.go.kr) 는 식품의약품안전처가 운영하는 한국 공식 의약품 안전·허가 정보 사이트입니다. 한국에서 허가된 모든 의약품의 허가 정보·안전성·부작용 보고·회수 정보를 무료로 제공하는 1차 공식 출처입니다.",
@@ -28594,9 +28611,20 @@ export function livePickCount(c: PickCategory): number {
   return c.groups.reduce((sum, g) => sum + g.items.filter((it) => !it.ended).length, 0);
 }
 
+// 분류별 기본 제목 틀 — 분류 안 항목 대부분이 같은 성격일 때만 둔다. 예외는 항목의 pageType 으로.
+export const PAGE_TYPE_BY_CATEGORY: Partial<Record<PickCategorySlug, PickPageType>> = {
+  money: "apply", // 정부지원금·환급금 — 전부 공공·금융기관 신청 창구
+  data: "lookup", // 공공 통계·데이터
+  law: "lookup", // 법령·판례 (법률상담 신청 창구는 항목에서 apply)
+};
+
+export function pickPageType(item: PickItem, categorySlug: string): PickPageType {
+  return item.pageType ?? PAGE_TYPE_BY_CATEGORY[categorySlug as PickCategorySlug] ?? "tool";
+}
+
 // 상세 페이지(/picks/{분류}/{hubSlug}) 의 검색 제목·설명.
-// 서비스 종료 항목은 "사용법·가격 가이드" 처럼 보이지 않게 종료 안내용 문구를 쓴다.
-export function hubMeta(item: PickItem): { title: string; description: string } {
+// 서비스 종료 항목은 종료 안내, 공공 서비스는 "가격·한국 결제" 대신 신청·조회 안내 문구를 쓴다.
+export function hubMeta(item: PickItem, categorySlug = ""): { title: string; description: string } {
   const alt = item.alternatives?.slice(0, 3).join("·") ?? "";
   if (item.ended) {
     return {
@@ -28611,10 +28639,23 @@ export function hubMeta(item: PickItem): { title: string; description: string } 
       description: `${item.name} 에서 신청·이용할 수 있는 ${sub}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${item.blurb}`,
     };
   }
+  const type = pickPageType(item, categorySlug);
+  if (type === "apply") {
+    return {
+      title: `${item.name} 신청 방법·대상·문의처 — 2026 이용 안내`,
+      description: `${item.name} 이용 안내 — ${item.blurb} 누가 이용할 수 있는지, 신청 방법과 순서, 자주 묻는 질문, 비슷한 공공 서비스(${alt})까지 정리.`,
+    };
+  }
+  if (type === "lookup") {
+    return {
+      title: `${item.name} 이용 방법·조회 안내 — 2026 공식 사이트`,
+      description: `${item.name} 이용 안내 — ${item.blurb} 무엇을 찾아볼 수 있는지, 이용 방법, 자주 묻는 질문, 비슷한 공식 사이트(${alt})까지 정리.`,
+    };
+  }
   if (item.detailContent) {
     return {
       title: `${item.name} 사용법·가격·한국 결제 — 2026 완벽 가이드`,
-      description: `${item.name} 한국 사용 완벽 가이드 — ${item.blurb} 무료/유료 가격 플랜·한국어 사용성·한국 결제 가능 여부·시작하기 5단계·자주 묻는 질문 12개·장단점·대안(${alt})까지.`,
+      description: `${item.name} 한국 사용 완벽 가이드 — ${item.blurb} 무료/유료 가격 플랜·한국어 사용성·한국 결제 가능 여부·시작하기 5단계·자주 묻는 질문·장단점·대안(${alt})까지.`,
     };
   }
   return {

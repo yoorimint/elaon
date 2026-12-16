@@ -15,6 +15,8 @@ import {
   displayOrder,
   fillPickCount,
   hubMeta,
+  listHubs,
+  pickPageType,
   livePickCount,
   totalPickCount,
   type PickCategory,
@@ -126,6 +128,35 @@ test("종료 항목 상세 페이지 제목은 '사용법·가격 가이드' 가
   assert.match(m.description, /2026-04-26/);
   // 운영 중인 상세 항목은 기존 제목 그대로
   assert.match(hubMeta(allItems().find((it) => it.hubSlug === "genspark")!).title, /사용법·가격/);
+});
+
+console.log("상세 페이지 제목 틀");
+
+test("공공 신청형은 '신청 방법·대상·문의처', 조회형은 '이용 방법·조회 안내' 제목을 쓴다", () => {
+  const by = (slug: string) => listHubs().find((e) => e.hubSlug === slug)!;
+  for (const slug of ["k-pass", "helplaw24", "silson24", "digital-baeumteo"]) {
+    const e = by(slug);
+    assert.match(hubMeta(e.item, e.categorySlug).title, /신청 방법·대상·문의처/, slug);
+  }
+  for (const slug of ["kosis", "dart", "nextrade", "visitkorea"]) {
+    const e = by(slug);
+    assert.match(hubMeta(e.item, e.categorySlug).title, /이용 방법·조회 안내/, slug);
+  }
+  const g = by("genspark");
+  assert.match(hubMeta(g.item, g.categorySlug).title, /사용법·가격·한국 결제/);
+});
+
+test("정부지원금·법률·공공데이터 분류에는 '가격·한국 결제' 제목이 하나도 없다", () => {
+  for (const e of listHubs()) {
+    if (!["money", "law", "data"].includes(e.categorySlug)) continue;
+    assert.doesNotMatch(hubMeta(e.item, e.categorySlug).title, /한국 결제|가격/, `${e.categorySlug}/${e.hubSlug}`);
+  }
+});
+
+test("항목의 pageType 은 분류 기본값보다 우선한다", () => {
+  const law = listHubs().find((e) => e.hubSlug === "klac")!;
+  assert.equal(pickPageType(law.item, "law"), "apply"); // 법률 분류 기본은 lookup
+  assert.equal(pickPageType(item({}), "ai"), "tool");
 });
 
 console.log("NotebookLM 이름 변경");

@@ -19,9 +19,19 @@ DETAIL_TOP = 80
 PAGE = 1000  # PostgREST 한 번 응답 최대 줄 수
 
 
+# 12/16 부터 방문 기록이 로봇을 빼고, 주소 없는 앱 유입을 "app://naver" 처럼 남긴다 (src/lib/visit-source.ts).
+# 그 전 기록은 로봇·앱이 "(직접·알 수 없음)"에 섞여 있어, 이 날짜 이후만 따로 한 번 더 찍는다.
+SPLIT_FROM = "2026-12-17"
+APP_NAMES = {"naver": "네이버앱", "kakaotalk": "카카오톡", "daum": "다음앱", "instagram": "인스타그램",
+             "facebook": "페이스북", "band": "밴드", "line": "라인"}
+
+
 def domain(url: str | None) -> str:
+    if url and url.startswith("app://"):
+        name = url[len("app://"):].split("/")[0]
+        return f"(앱) {APP_NAMES.get(name, name)}"
     if not url or url.count("/") < 2:
-        return "(직접·앱·알 수 없음)"
+        return "(직접·알 수 없음)"
     return url.split("/")[2]
 
 
@@ -45,6 +55,11 @@ def summarize(rows: list[dict]) -> list[str]:
     out.append("\n[유입 도메인]")
     for k, n in collections.Counter(domain(r.get("referrer")) for r in picks).most_common(10):
         out.append(f"  {k}: {n}")
+    recent = [r for r in picks if r["visited_date"] >= SPLIT_FROM]
+    if recent:
+        out.append(f"\n[유입 도메인 — {SPLIT_FROM} 부터 (로봇 제외·앱 구분 후), {len(recent)}건]")
+        for k, n in collections.Counter(domain(r.get("referrer")) for r in recent).most_common(12):
+            out.append(f"  {k}: {n}")
     out.append("\n[날짜별 주소모음 방문]")
     for d, n in sorted(collections.Counter(r["visited_date"] for r in picks).items()):
         out.append(f"  {d}: {n}")

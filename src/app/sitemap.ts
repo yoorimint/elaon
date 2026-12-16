@@ -1,6 +1,13 @@
 import type { MetadataRoute } from "next";
 import { createServerClient } from "@/lib/supabase-server";
 import { PICK_CATEGORIES, listHubs } from "@/lib/picks";
+import {
+  categoryUpdatedAt,
+  checklistsUpdatedAt,
+  comparisonsUpdatedAt,
+  hubUpdatedAt,
+  picksHomeUpdatedAt,
+} from "@/lib/picks-dates";
 import { CHECKLISTS } from "@/lib/checklists";
 import { COMPARISONS } from "@/lib/comparisons";
 import { POST_SECTIONS, SECTION_META, sectionPostPath, type PostSection } from "@/lib/post-section";
@@ -21,28 +28,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE}/`, lastModified: now, changeFrequency: "daily", priority: 1 },
     { url: `${SITE}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
-    // 유입 대부분이 주소모음(/picks) — 홈 다음 우선순위
-    { url: `${SITE}/picks`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
+    // 유입 대부분이 주소모음(/picks) — 홈 다음 우선순위.
+    // 주소모음은 내장 데이터라 실제 수정일을 안다 → now 대신 그 날짜 (src/lib/picks-dates.ts)
+    { url: `${SITE}/picks`, lastModified: new Date(picksHomeUpdatedAt()), changeFrequency: "weekly", priority: 0.9 },
     ...PICK_CATEGORIES.map((c) => ({
       url: `${SITE}/picks/${c.slug}`,
-      lastModified: now,
+      lastModified: new Date(categoryUpdatedAt(c)),
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),
     ...listHubs().map((e) => ({
       url: `${SITE}/picks/${e.categorySlug}/${e.hubSlug}`,
-      lastModified: now,
+      lastModified: new Date(hubUpdatedAt(e.item)),
       changeFrequency: "weekly" as const,
       priority: 0.65,
     })),
-    { url: `${SITE}/picks/checklist`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.75 },
+    { url: `${SITE}/picks/checklist`, lastModified: new Date(checklistsUpdatedAt()), changeFrequency: "weekly" as const, priority: 0.75 },
     ...CHECKLISTS.map((c) => ({
       url: `${SITE}/picks/checklist/${c.slug}`,
       lastModified: new Date(c.updatedAt),
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),
-    { url: `${SITE}/picks/vs`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.75 },
+    { url: `${SITE}/picks/vs`, lastModified: new Date(comparisonsUpdatedAt()), changeFrequency: "weekly" as const, priority: 0.75 },
     ...COMPARISONS.map((c) => ({
       url: `${SITE}/picks/vs/${c.slug}`,
       lastModified: new Date(c.updatedAt),

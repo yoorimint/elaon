@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PICK_CATEGORIES, HUB_FAQ, livePickCount, totalPickCount } from "@/lib/picks";
+import { PICK_CATEGORIES, PICK_BY_SLUG, HUB_FAQ, livePickCount, totalPickCount } from "@/lib/picks";
+import { picksHomeUpdatedAt } from "@/lib/picks-dates";
 import { CHECKLISTS } from "@/lib/checklists";
 import { COMPARISONS } from "@/lib/comparisons";
 import {
@@ -12,7 +13,6 @@ import {
 
 const SITE = "https://www.eloan.kr";
 const HUB_URL = `${SITE}/picks`;
-const TODAY = "2026-05-13";
 
 // 정적 생성 + ISR (24시간) — SEO·캐시 친화. 데이터(picks.ts) 변경 시 새 빌드로 반영.
 // 내용은 내장 데이터(배포 때만 바뀜) + 일부 화면의 "최신 쇼핑 글" 링크뿐 → 하루 캐시.
@@ -21,8 +21,7 @@ export const revalidate = 86400;
 
 export const metadata: Metadata = {
   title: "주소모음 — AI·정부지원금·무료리소스·코인 도구 디렉토리",
-  description:
-    "AI 도구 31개, 정부지원금·환급금 33개, 상업용 무료 리소스 28개, 코인·주식 무료 도구 23개. 한국에서 바로 쓰는 사이트만 카테고리별로 정리한 디렉토리입니다.",
+  description: picksHomeDescription(),
   alternates: { canonical: HUB_URL },
   keywords: [
     "주소모음",
@@ -43,6 +42,15 @@ export const metadata: Metadata = {
   },
 };
 
+// 검색 설명 — 개수는 데이터에서 센다 (예전엔 분류별 개수를 손으로 적어 실제 개수와 10개씩 어긋났다)
+function picksHomeDescription(): string {
+  const n = (slug: keyof typeof PICK_BY_SLUG) => livePickCount(PICK_BY_SLUG[slug]);
+  return (
+    `한국에서 바로 쓰는 사이트 ${totalPickCount()}곳을 ${PICK_CATEGORIES.length}개 분류로 정리했습니다. ` +
+    `AI 도구 ${n("ai")}개, 정부지원금·환급금 ${n("money")}곳, 상업용 무료 리소스 ${n("free")}개, 코인·주식 무료 도구 ${n("coin")}개 — 가격·사용법·대안까지.`
+  );
+}
+
 export default function PicksHubPage() {
   const total = totalPickCount();
 
@@ -54,7 +62,7 @@ export default function PicksHubPage() {
           description:
             "한국에서 바로 쓰는 사이트만 카테고리별로 정리한 디렉토리입니다.",
           url: HUB_URL,
-          dateModified: TODAY,
+          dateModified: picksHomeUpdatedAt(),
         })}
       />
       <JsonLd

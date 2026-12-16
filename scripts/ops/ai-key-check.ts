@@ -8,7 +8,7 @@ import { checkClaude, claudeGenerate } from "../shop/providers/claude";
 import { checkGemini, geminiGenerate } from "../shop/providers/gemini";
 import type { Secrets } from "../shop/providers/types";
 import { generate } from "../shop/providers/llm";
-import { KEYWORD_SCHEMA, keywordPrompt, parseKeywordAnswer } from "../shop/post-cards-core";
+import { CARD_AI_OPTIONS, KEYWORD_SCHEMA, keywordPrompt, parseKeywordAnswer } from "../shop/post-cards-core";
 
 const PROMPT = "숫자 1 만 답하세요.";
 
@@ -52,15 +52,10 @@ const TRIAL_EXCERPT =
   "주방 후드 아래 금속망에 기름때가 끼었다면, 후드를 식히고 전원을 차단한 뒤 망을 빼세요. 설명서에서 손세척을 허용한 기름망은 중성 주방세제로 씻고, 망과 테두리까지 완전히 말려 다시 끼워요.";
 
 async function cardAiTrial(secrets: Secrets) {
-  console.log("--- 상품 카드 AI 실전 시험 (카드 고르기와 같은 조건: 강한 모델만·호출당 60초, 테스트 글 — 저장 안 함)");
+  console.log("--- 상품 카드 AI 실전 시험 (카드 고르기와 같은 조건 CARD_AI_OPTIONS, 테스트 글 — 저장 안 함)");
   const t0 = Date.now();
   try {
-    const r = await generate(secrets, keywordPrompt(TRIAL_TITLE, TRIAL_EXCERPT), {
-      jsonSchema: KEYWORD_SCHEMA,
-      maxOutputTokens: 1024,
-      strongOnly: true,
-      timeoutMs: 60_000,
-    });
+    const r = await generate(secrets, keywordPrompt(TRIAL_TITLE, TRIAL_EXCERPT), { ...CARD_AI_OPTIONS, jsonSchema: KEYWORD_SCHEMA });
     const ans = parseKeywordAnswer(r.text);
     const sec = Math.round((Date.now() - t0) / 1000);
     console.log(`${ans ? "✅" : "❌"} 카드 검색어: ${ans ? JSON.stringify(ans.keyword) : "응답 모양이 틀림"} (모델 ${r.model ?? "?"}, ${sec}초)`);

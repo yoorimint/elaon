@@ -22,6 +22,7 @@ import { generate, resetRunState } from "./providers/llm";
 import type { Secrets } from "./providers/types";
 import { resetUsage, usageLine } from "./usage";
 import {
+  CARD_AI_OPTIONS,
   CARD_IMAGE_BUCKET,
   CARD_SEARCH_LIMIT,
   POST_CARDS_PER_RUN,
@@ -128,7 +129,7 @@ export async function runPostCards(opts: RunOptions): Promise<RunResult> {
   const coupang = createCoupangClient({ loadKeys: async () => ({ accessKey, secretKey }) });
   const deps: PickDeps = {
     async ask(prompt, schema) {
-      return (await generate(secrets, prompt, { jsonSchema: schema, maxOutputTokens: 1024, strongOnly: true, timeoutMs: 60_000 })).text;
+      return (await generate(secrets, prompt, { ...CARD_AI_OPTIONS, jsonSchema: schema })).text;
     },
     async search(keyword) {
       return (await coupang.search(keyword, CARD_SEARCH_LIMIT)).products;

@@ -133,6 +133,12 @@ export function noneDueForRetry(row: { status: string; picked_at: string }, now:
 
 // ---------- AI ----------
 
+// 카드 고르기 AI 호출 조건 (매시 실행·키점검 실전 시험이 같이 쓴다).
+// lite 모델도 허용: 검색어 2~4단어·후보 번호 고르기는 가벼운 모델로 충분하다.
+// 12/16 후드 글: flash 모델이 전부 지연·503·빈 응답이고 Claude 는 크레딧 부족이라, 강한 모델만 쓰게 하니 350초 끝에 "다음에 다시"가 됐다
+// (같은 때 lite 는 바로 응답). 강한 모델부터 시도하고 다 막히면 lite 로 내려간다.
+export const CARD_AI_OPTIONS = { maxOutputTokens: 1024, strongOnly: false, timeoutMs: 60_000 } as const;
+
 export const KEYWORD_SCHEMA = {
   type: "object",
   properties: {

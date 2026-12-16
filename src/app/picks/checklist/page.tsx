@@ -7,6 +7,7 @@ import {
   checklistImportantCount,
 } from "@/lib/checklists";
 import { DdayBadge } from "@/components/DdayBadge";
+import { checklistsUpdatedAt } from "@/lib/picks-dates";
 import {
   JsonLd,
   breadcrumbLd,
@@ -16,7 +17,6 @@ import {
 
 const SITE = "https://www.eloan.kr";
 const HUB_URL = `${SITE}/picks/checklist`;
-const TODAY = "2026-05-14";
 
 // 내용은 내장 데이터(배포 때만 바뀜) + 일부 화면의 "최신 쇼핑 글" 링크뿐 → 하루 캐시.
 // (예전 1시간은 페이지마다 하루 24번까지 다시 그렸다)
@@ -57,7 +57,7 @@ export default function ChecklistHubPage() {
           description:
             "유튜버·블로거 종합소득세, 부수입 세금, 정부 환급금 등 한국 사용자를 위한 인터랙티브 체크리스트.",
           url: HUB_URL,
-          dateModified: TODAY,
+          dateModified: checklistsUpdatedAt(),
         })}
       />
       <JsonLd

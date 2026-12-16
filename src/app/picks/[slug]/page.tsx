@@ -10,6 +10,7 @@ import {
   PICK_CATEGORIES,
   getPickCategory,
   livePickCount,
+  categoryUpdatedAt,
   displayOrder,
   pricingLabel,
   autoSlug,
@@ -238,7 +239,7 @@ export default function PickCategoryPage({ params }: { params: Params }) {
           name: cat.title,
           description: cat.description,
           url: pageUrl,
-          dateModified: cat.updatedAt,
+          dateModified: categoryUpdatedAt(cat),
         })}
       />
       <JsonLd

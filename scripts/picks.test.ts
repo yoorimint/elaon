@@ -15,6 +15,11 @@ import {
   displayOrder,
   fillPickCount,
   hubMeta,
+  hubUpdatedAt,
+  categoryUpdatedAt,
+  latestDate,
+  PICKS_TEMPLATE_UPDATED,
+  HUB_FAQ,
   listHubs,
   pickPageType,
   livePickCount,
@@ -24,6 +29,7 @@ import {
 } from "@/lib/picks";
 import { logoCandidates } from "@/components/SiteLogo";
 import { pickVisit } from "@/components/PickEnded";
+import { changedPaths, pickPageFingerprints } from "./ops/picks-indexnow";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -126,8 +132,8 @@ test("종료 항목 상세 페이지 제목은 '사용법·가격 가이드' 가
   assert.match(m.title, /서비스 종료 안내/);
   assert.doesNotMatch(m.title, /사용법|가격|완벽 가이드/);
   assert.match(m.description, /2026-04-26/);
-  // 운영 중인 상세 항목은 기존 제목 그대로
-  assert.match(hubMeta(allItems().find((it) => it.hubSlug === "genspark")!).title, /사용법·가격/);
+  // 운영 중인 상세 항목은 일반 제목 틀
+  assert.match(hubMeta(allItems().find((it) => it.hubSlug === "genspark")!).title, /요금제·사용법/);
 });
 
 console.log("상세 페이지 제목 틀");
@@ -143,7 +149,7 @@ test("공공 신청형은 '신청 방법·대상·문의처', 조회형은 '이�
     assert.match(hubMeta(e.item, e.categorySlug).title, /이용 방법·조회 안내/, slug);
   }
   const g = by("genspark");
-  assert.match(hubMeta(g.item, g.categorySlug).title, /사용법·가격·한국 결제/);
+  assert.match(hubMeta(g.item, g.categorySlug).title, /요금제·사용법·한국 결제/);
 });
 
 test("정부지원금·법률·공공데이터 분류에는 '가격·한국 결제' 제목이 하나도 없다", () => {
@@ -157,6 +163,109 @@ test("항목의 pageType 은 분류 기본값보다 우선한다", () => {
   const law = listHubs().find((e) => e.hubSlug === "klac")!;
   assert.equal(pickPageType(law.item, "law"), "apply"); // 법률 분류 기본은 lookup
   assert.equal(pickPageType(item({}), "ai"), "tool");
+});
+
+console.log("검색 제목·설명 (SEO)");
+
+test("일반 서비스 제목은 가격에 따라 검색자의 질문으로 시작한다", () => {
+  assert.match(hubMeta(item({ name: "A", pricing: "free", korean: true })).title, /^A 어떻게 쓰나요\? 무료 사용법·한국어 지원/);
+  assert.match(hubMeta(item({ name: "A", pricing: "freemium" })).title, /^A 무료로 어디까지\? 요금제/);
+  assert.match(hubMeta(item({ name: "A", pricing: "paid" })).title, /^A 요금은 얼마\? 플랜 비교/);
+  // 한국어 지원이 확인 안 된 무료 서비스는 제목에서 한국어 지원을 약속하지 않는다
+  assert.doesNotMatch(hubMeta(item({ name: "A", pricing: "free" })).title, /한국어/);
+});
+
+test("seoTitle 을 지정하면 자동 제목 대신 그대로 쓴다", () => {
+  assert.equal(hubMeta(item({ name: "A", seoTitle: "직접 쓴 제목" })).title, "직접 쓴 제목");
+  assert.equal(hubMeta(item({ name: "A", seoTitle: "직접 쓴 제목" }), "money").title, "직접 쓴 제목");
+});
+
+test("설명 첫머리는 가격 답이고, 개수는 실제 내용 개수다 (고정 숫자 '12개' 금지)", () => {
+  const faq = Array.from({ length: 7 }, (_, i) => ({ q: `q${i}`, a: "a" }));
+  const steps = [1, 2, 3].map((n) => ({ step: n, title: "t", body: "b" }));
+  const d = hubMeta(
+    item({
+      name: "A",
+      pricing: "freemium",
+      pricingNote: "무료 / Pro $10/월",
+      korean: true,
+      detailContent: { longIntro: [], features: [], faq, startingGuide: steps },
+    }),
+  ).description;
+  assert.match(d, /^A 가격: 무료 \/ Pro \$10\/월 · 한국어 지원\./);
+  assert.match(d, /자주 묻는 질문 7개/);
+  assert.match(d, /시작하기 3단계/);
+  // 실제 페이지 전부: 설명에 적힌 질문 수 = 실제 FAQ 수
+  for (const e of listHubs()) {
+    const m = hubMeta(e.item, e.categorySlug).description.match(/자주 묻는 질문 (\d+)개/);
+    if (m) assert.equal(Number(m[1]), e.item.detailContent?.faq?.length, `${e.categorySlug}/${e.hubSlug}`);
+  }
+});
+
+test("상세 페이지 검색 제목은 전부 서로 다르다", () => {
+  const titles = listHubs().map((e) => hubMeta(e.item, e.categorySlug).title);
+  assert.equal(new Set(titles).size, titles.length);
+});
+
+test("주소모음 첫 화면 설명에 손으로 적은 개수가 없다", () => {
+  const src = readFileSync("src/app/picks/page.tsx", "utf8");
+  assert.doesNotMatch(src, /AI 도구 \d+개/);
+  assert.match(src, /picksHomeDescription/);
+});
+
+console.log("수정일 (사이트맵 lastmod)");
+
+test("상세 페이지 수정일 = 항목 수정일과 페이지 틀 수정일 중 늦은 날", () => {
+  assert.equal(hubUpdatedAt(item({})), PICKS_TEMPLATE_UPDATED);
+  assert.equal(hubUpdatedAt(item({ updatedAt: "2099-01-02" })), "2099-01-02");
+  assert.equal(latestDate("2026-01-01", undefined, "2026-03-01", "2025-12-31"), "2026-03-01");
+});
+
+test("분류 수정일은 그 안 항목을 고친 날도 반영한다", () => {
+  const c = PICK_CATEGORIES[0];
+  const edited: PickCategory = { ...c, groups: [{ title: "g", items: [item({ updatedAt: "2099-05-05" })] }] };
+  assert.equal(categoryUpdatedAt(edited), "2099-05-05");
+  assert.equal(categoryUpdatedAt({ ...c, groups: [] }), c.updatedAt);
+});
+
+test("사이트맵의 주소모음 주소는 접속 시각(now)이 아니라 실제 수정일을 쓴다", () => {
+  const src = readFileSync("src/app/sitemap.ts", "utf8");
+  const picksLines = src.split("\n").filter((l) => l.includes("/picks"));
+  assert.ok(picksLines.length >= 4);
+  for (const l of picksLines) assert.doesNotMatch(l, /lastModified: now/, l.trim());
+  assert.match(src, /hubUpdatedAt\(e\.item\)/);
+  assert.match(src, /categoryUpdatedAt\(c\)/);
+  // 날짜 형식이 잘못되면 new Date() 가 Invalid Date 가 된다
+  for (const e of listHubs()) assert.match(hubUpdatedAt(e.item), /^\d{4}-\d{2}-\d{2}$/, e.hubSlug);
+  for (const c of PICK_CATEGORIES) assert.match(categoryUpdatedAt(c), /^\d{4}-\d{2}-\d{2}$/, c.slug);
+});
+
+console.log("IndexNow 알림 (배포 직후)");
+
+test("바뀐 주소만 고른다: 새 주소·내용 바뀐 주소 O, 그대로인 주소·없어진 주소 X", () => {
+  const prev = new Map([["/a", "1"], ["/b", "2"], ["/gone", "3"]]);
+  const curr = new Map([["/a", "1"], ["/b", "2-new"], ["/new", "4"]]);
+  assert.deepEqual(changedPaths(prev, curr), ["/b", "/new"]);
+});
+
+test("지문: 항목 하나를 고치면 그 상세·분류 페이지만 바뀐 것으로 잡힌다", () => {
+  const src = { picks: { PICK_CATEGORIES, listHubs, hubMeta, HUB_FAQ }, comparisons: [], checklists: [] };
+  const before = pickPageFingerprints(src as never);
+  assert.deepEqual(changedPaths(before, pickPageFingerprints(src as never)), [], "같은 데이터면 0개");
+  // 첫 상세 항목의 한 줄 소개(blurb)만 고친 데이터
+  const target = listHubs()[0];
+  const edit = (it: PickItem) => (it === target.item ? { ...it, blurb: it.blurb + "!" } : it);
+  const editedHubs = () => listHubs().map((e) => ({ ...e, item: edit(e.item) }));
+  const cats = PICK_CATEGORIES.map((c) => ({ ...c, groups: c.groups.map((g) => ({ ...g, items: g.items.map(edit) })) }));
+  const after = pickPageFingerprints({ picks: { PICK_CATEGORIES: cats, listHubs: editedHubs, hubMeta, HUB_FAQ }, comparisons: [], checklists: [] } as never);
+  assert.deepEqual(changedPaths(before, after).sort(), [`/picks/${target.categorySlug}`, `/picks/${target.categorySlug}/${target.hubSlug}`].sort());
+});
+
+test("배포 워크플로가 재시작 뒤에 IndexNow 알림을 보내고, 직전 커밋을 받아 둔다", () => {
+  const wf = readFileSync(".github/workflows/deploy.yml", "utf8");
+  assert.match(wf, /fetch-depth: 2/);
+  assert.ok(wf.indexOf("scripts/ops/picks-indexnow.ts") > wf.indexOf("name: Restart"));
+  assert.match(wf, /IndexNow 알림 \(주소모음\)\n\s+continue-on-error: true/);
 });
 
 console.log("NotebookLM 이름 변경");

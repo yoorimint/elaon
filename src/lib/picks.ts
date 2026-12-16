@@ -55,10 +55,12 @@ export type PickItem = {
   logoUrl?: string;     // 공식 로고 주소. 자동 아이콘(icon.horse)이 글자 타일로 나올 때만 지정 (/img/picks/... 권장)
   ended?: EndedNotice;  // 서비스 종료. 항목을 지우지 않고 종료 안내만 표시
   pageType?: PickPageType; // 상세 페이지 제목 틀. 비우면 분류 기본값(PAGE_TYPE_BY_CATEGORY)
+  seoTitle?: string;    // 검색 제목 직접 지정. 비우면 hubMeta 가 가격·성격에 맞춰 자동으로 만든다
+  updatedAt?: string;   // 이 항목 내용을 실제로 고친 날 (YYYY-MM-DD). 고칠 때마다 올린다 → 사이트맵 lastmod
 };
 
 // 상세 페이지 제목 틀
-//   tool   — 일반 서비스·앱: "사용법·가격·한국 결제 — 완벽 가이드"
+//   tool   — 일반 서비스·앱: 가격에 따라 "무료로 어디까지?" / "요금은 얼마?" 같은 질문형 (hubMeta)
 //   apply  — 공공 신청형(지원금·환급·법률상담 등): "신청 방법·대상·문의처 — 이용 안내"
 //   lookup — 공식 조회형(통계·법령·공시·병원 정보 등): "이용 방법·조회 안내 — 공식 사이트"
 export type PickPageType = "tool" | "apply" | "lookup";
@@ -28622,45 +28624,93 @@ export function pickPageType(item: PickItem, categorySlug: string): PickPageType
   return item.pageType ?? PAGE_TYPE_BY_CATEGORY[categorySlug as PickCategorySlug] ?? "tool";
 }
 
+// ---------------------------------------------------------------------------
+// 수정일 — 사이트맵 lastmod·구조화 데이터 dateModified 에 쓴다.
+// "지금 시각"을 넣으면 검색엔진이 날짜를 믿지 않게 되므로 실제로 바뀐 날만 적는다.
+// ---------------------------------------------------------------------------
+// 상세 페이지 틀(검색 제목·설명 문구)을 바꾼 날. hubMeta 를 고치면 이 날짜도 올린다.
+export const PICKS_TEMPLATE_UPDATED = "2026-12-16";
+
+// YYYY-MM-DD 문자열 중 가장 늦은 날 (빈 값은 건너뜀)
+export function latestDate(...dates: (string | undefined)[]): string {
+  return dates.filter((d): d is string => !!d).sort().pop() ?? PICKS_TEMPLATE_UPDATED;
+}
+
+// 상세 페이지가 마지막으로 바뀐 날 = 항목을 고친 날과 페이지 틀을 바꾼 날 중 늦은 쪽
+export function hubUpdatedAt(item: PickItem): string {
+  return latestDate(item.updatedAt, PICKS_TEMPLATE_UPDATED);
+}
+
+// 분류 페이지가 마지막으로 바뀐 날 = 분류 updatedAt 과 그 안 항목 updatedAt 중 가장 늦은 날
+export function categoryUpdatedAt(c: PickCategory): string {
+  return latestDate(c.updatedAt, ...c.groups.flatMap((g) => g.items.map((it) => it.updatedAt)));
+}
+
+// ---------------------------------------------------------------------------
 // 상세 페이지(/picks/{분류}/{hubSlug}) 의 검색 제목·설명.
+// 원칙: 제목은 검색하는 사람이 궁금한 질문("무료로 어디까지?", "요금은 얼마?"),
+//       설명 첫 문장은 그 질문의 답(가격·한국어 지원), 그다음 페이지에 실제로 있는 내용과 그 개수.
 // 서비스 종료 항목은 종료 안내, 공공 서비스는 "가격·한국 결제" 대신 신청·조회 안내 문구를 쓴다.
+// 항목마다 더 나은 제목이 있으면 seoTitle 로 직접 지정한다.
+// ---------------------------------------------------------------------------
+const TOOL_TITLE: Record<Pricing, (item: PickItem) => string> = {
+  // 한국어 지원이 확인된 항목만 제목에 "한국어 지원"을 쓴다 (모르는 걸 약속하지 않는다)
+  free: (it) => `${it.name} 어떻게 쓰나요? 무료 사용법·${it.korean ? "한국어 지원" : "주요 기능"}·대안`,
+  freemium: (it) => `${it.name} 무료로 어디까지? 요금제·사용법·한국 결제`,
+  paid: (it) => `${it.name} 요금은 얼마? 플랜 비교·사용법·한국 결제`,
+};
+
+// 설명 첫 문장에 넣을 가격 답 — 항목의 pricingNote 가 가장 짧고 정확하다. 없으면 가격 분류 이름.
+function priceAnswer(item: PickItem): string {
+  return item.pricingNote ?? pricingLabel(item.pricing);
+}
+
+// 페이지에 실제로 있는 내용만, 실제 개수로 적는다 (예전엔 "자주 묻는 질문 12개"처럼 고정 숫자였다)
+function contentSummary(item: PickItem): string {
+  const d = item.detailContent;
+  const parts: string[] = [];
+  if ((d?.pricingPlans?.length ?? 0) >= 2) parts.push(`요금제 ${d!.pricingPlans!.length}가지 비교`);
+  if (d?.startingGuide?.length) parts.push(`시작하기 ${d.startingGuide.length}단계`);
+  if (d?.faq?.length) parts.push(`자주 묻는 질문 ${d.faq.length}개`);
+  if (d?.pros?.length || d?.cons?.length) parts.push("장단점");
+  const alt = item.alternatives?.slice(0, 3).join("·");
+  if (alt) parts.push(`대안(${alt})`);
+  return parts.length ? `${parts.join("·")}까지 정리.` : "";
+}
+
 export function hubMeta(item: PickItem, categorySlug = ""): { title: string; description: string } {
   const alt = item.alternatives?.slice(0, 3).join("·") ?? "";
+  const year = hubUpdatedAt(item).slice(0, 4);
   if (item.ended) {
     return {
-      title: `${item.name} 서비스 종료 안내 — 종료 일정·대체 서비스`,
+      title: item.seoTitle ?? `${item.name} 서비스 종료 안내 — 종료 일정·대체 서비스`,
       description: `${item.name} 는 ${item.ended.date} 서비스가 종료되었습니다. ${item.ended.note}`,
     };
   }
   const sub = item.subItems?.length ?? 0;
   if (sub > 0) {
     return {
-      title: `${item.name} 신청 가능 항목 — ${sub}가지`,
+      title: item.seoTitle ?? `${item.name} 신청 가능 항목 — ${sub}가지`,
       description: `${item.name} 에서 신청·이용할 수 있는 ${sub}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${item.blurb}`,
     };
   }
   const type = pickPageType(item, categorySlug);
   if (type === "apply") {
     return {
-      title: `${item.name} 신청 방법·대상·문의처 — 2026 이용 안내`,
+      title: item.seoTitle ?? `${item.name} 신청 방법·대상·문의처 — ${year} 이용 안내`,
       description: `${item.name} 이용 안내 — ${item.blurb} 누가 이용할 수 있는지, 신청 방법과 순서, 자주 묻는 질문, 비슷한 공공 서비스(${alt})까지 정리.`,
     };
   }
   if (type === "lookup") {
     return {
-      title: `${item.name} 이용 방법·조회 안내 — 2026 공식 사이트`,
+      title: item.seoTitle ?? `${item.name} 이용 방법·조회 안내 — ${year} 공식 사이트`,
       description: `${item.name} 이용 안내 — ${item.blurb} 무엇을 찾아볼 수 있는지, 이용 방법, 자주 묻는 질문, 비슷한 공식 사이트(${alt})까지 정리.`,
     };
   }
-  if (item.detailContent) {
-    return {
-      title: `${item.name} 사용법·가격·한국 결제 — 2026 완벽 가이드`,
-      description: `${item.name} 한국 사용 완벽 가이드 — ${item.blurb} 무료/유료 가격 플랜·한국어 사용성·한국 결제 가능 여부·시작하기 5단계·자주 묻는 질문·장단점·대안(${alt})까지.`,
-    };
-  }
+  const korean = item.korean ? " · 한국어 지원" : "";
   return {
-    title: `${item.name} 사용법·가격·대안 — ${item.blurb}`,
-    description: `${item.name}: ${item.blurb} 가격·사용 시나리오·대안(${alt})·실전 팁·한국 결제 가능 여부까지 한 페이지에서 정리.`,
+    title: item.seoTitle ?? TOOL_TITLE[item.pricing](item),
+    description: `${item.name} 가격: ${priceAnswer(item)}${korean}. ${item.blurb} ${contentSummary(item)}`.trim(),
   };
 }
 

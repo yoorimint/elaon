@@ -8,6 +8,7 @@ import {
   listHubs,
   getHub,
   hubMeta,
+  hubUpdatedAt,
   pickPageType,
   type PickPageType,
   getPickCategory,
@@ -680,7 +681,7 @@ export default function HubPage({ params }: { params: Params }) {
           name: hasSub ? `${item.name} 신청 가능 항목` : item.name,
           description: item.blurb,
           url: pageUrl,
-          dateModified: cat.updatedAt,
+          dateModified: hubUpdatedAt(item),
         })}
       />
       <JsonLd

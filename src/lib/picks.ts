@@ -1,4 +1,5 @@
 // 주소모음 디렉토리 데이터.
+import { SEARCH_DEMAND } from "./picks-search-demand";
 // 톤: 표준 존댓말, 사실·기능·가격 중심. 평가·자기 PR 최소화.
 
 export type PickCategorySlug = "ai" | "money" | "free" | "coin" | "jobs" | "realestate" | "travel" | "study" | "data" | "law" | "health" | "dev" | "shopping";
@@ -57,7 +58,8 @@ export type PickItem = {
   logoUrl?: string;     // 공식 로고 주소. 자동 아이콘(icon.horse)이 글자 타일로 나올 때만 지정 (/img/picks/... 권장)
   ended?: EndedNotice;  // 서비스 종료. 항목을 지우지 않고 종료 안내만 표시
   pageType?: PickPageType; // 상세 페이지 제목 틀. 비우면 분류 기본값(PAGE_TYPE_BY_CATEGORY)
-  seoTitle?: string;    // 검색 제목 직접 지정. 비우면 hubMeta 가 가격·성격에 맞춰 자동으로 만든다
+  seoTitle?: string;    // 검색 제목 직접 지정. 비우면 hubMeta 가 검색량(SEARCH_DEMAND)·가격·성격에 맞춰 자동으로 만든다
+  contact?: Contact;    // 공식 고객센터 — 공식 사이트에서 확인한 값만. 있으면 기본 정보·검색 설명에 나오고 제목에 "고객센터"를 쓸 수 있다
   updatedAt?: string;   // 이 항목 내용을 실제로 고친 날 (YYYY-MM-DD). 고칠 때마다 올린다 → 사이트맵 lastmod
 };
 
@@ -67,6 +69,15 @@ export type PickItem = {
 //   lookup — 공식 조회형(통계·법령·공시·병원 정보 등): "이용 방법·조회 안내 — 공식 사이트"
 // tool: 도구·서비스(가격 틀), apply: 공공 신청 창구, lookup: 공공 조회 사이트, exchange: 국내 가상자산 거래소(수수료 틀)
 export type PickPageType = "tool" | "apply" | "lookup" | "exchange";
+
+// 공식 고객센터 (사람들이 "○○ 고객센터"로 많이 찾는 곳만 넣는다)
+export type Contact = {
+  phone: string;      // 대표 번호 (예: "1577-1000"). 전화가 없으면 공식 채널 이름 (예: "카카오톡 채널 상담")
+  hours?: string;     // 상담 시간 (공식 표기대로, 예: "평일 9:00~18:00")
+  note?: string;      // 짧은 덧붙임 (예: "유료 전화")
+  source: string;     // 번호가 실제로 보이는 공식 페이지 주소
+  checkedAt: string;  // 확인한 날 (YYYY-MM-DD)
+};
 
 // 서비스 종료 안내 — 목록·상세 화면에 "서비스 종료" 배지와 안내문으로 표시된다.
 export type EndedNotice = {
@@ -27163,9 +27174,12 @@ export const searchName = (it: PickItem) => (it.koName ? `${it.koName} (${it.nam
 // 페이지 안 큰 제목 — 서비스 이름 그대로 두고 한글 이름을 옆에 (예: "Claude (클로드)")
 export const displayName = (it: PickItem) => (it.koName ? `${it.name} (${it.koName})` : it.name);
 const payment = (it: PickItem) => (it.domestic ? "결제" : "한국 결제");
+// 국내 서비스(한글 이름이거나 domestic)에 "한국어 지원"은 당연한 말이고 검색하는 사람도 없다 (네이버 "○○ 한국어" 월 100회 미만)
+const isKoreanService = (it: PickItem) => !!it.domestic || /[가-힣]/.test(it.name);
+const showKorean = (it: PickItem) => !!it.korean && !isKoreanService(it);
 const TOOL_TITLE: Record<Pricing, (item: PickItem) => string> = {
-  // 한국어 지원이 확인된 항목만 제목에 "한국어 지원"을 쓴다 (모르는 걸 약속하지 않는다)
-  free: (it) => `${searchName(it)} 어떻게 쓰나요? 무료 사용법·${it.korean ? "한국어 지원" : "주요 기능"}·대안`,
+  // 한국어 지원이 확인된 해외 서비스만 제목에 "한국어 지원"을 쓴다 (모르는 걸 약속하지 않는다)
+  free: (it) => `${searchName(it)} 어떻게 쓰나요? 무료 사용법·${showKorean(it) ? "한국어 지원" : "주요 기능"}·대안`,
   freemium: (it) => `${searchName(it)} 무료로 어디까지? 요금제·사용법·${payment(it)}`,
   paid: (it) => `${searchName(it)} 요금은 얼마? 플랜 비교·사용법·${payment(it)}`,
 };
@@ -27188,6 +27202,90 @@ function contentSummary(item: PickItem): string {
   return parts.length ? `${parts.join("·")}까지 정리.` : "";
 }
 
+// ---------------------------------------------------------------------------
+// 검색량 기반 제목 — 사람들이 실제로 "이름 + 무엇"으로 찾는 말(SEARCH_DEMAND, 네이버 월간 검색수)을
+// 많이 찾는 순서로 제목에 넣는다. 단, 그 질문에 본문이 실제로 답하는 것만 (answers) — 낚시 제목 금지.
+// 의도가 2개 이상 모이지 않는 페이지(검색량이 적은 곳)는 기존 틀을 그대로 쓴다.
+// ---------------------------------------------------------------------------
+export const DEMAND_MIN = 300;     // 이 미만(월)은 제목에 안 넣는다
+export const DEMAND_LEAD_MIN = 1000; // 가장 많이 찾는 의도가 이 미만이면 검색량 제목을 쓰지 않는다 (조합 검색이 거의 없는 페이지)
+const DEMAND_MAX_INTENTS = 3;
+
+const textCache = new WeakMap<PickItem, string>();
+const itemText = (it: PickItem) => {
+  let t = textCache.get(it);
+  if (t === undefined) textCache.set(it, (t = JSON.stringify(it)));
+  return t;
+};
+const mentions = (re: RegExp) => (it: PickItem) => re.test(itemText(it));
+
+type SearchIntent = {
+  id: string;
+  keys: string[];                       // SEARCH_DEMAND 의 의도 말 (이 말들의 검색수를 더한다)
+  label: (it: PickItem) => string;      // 제목에 쓰는 말
+  answers: (it: PickItem) => boolean;   // 본문이 이 질문에 답하나
+};
+export const SEARCH_INTENTS: SearchIntent[] = [
+  { id: "free", keys: ["무료"], label: (it) => (it.pricing === "free" ? "무료 사용" : "무료 범위"), answers: (it) => it.pricing !== "paid" },
+  { id: "paid", keys: ["유료"], label: () => "유료", answers: (it) => it.pricing !== "free" },
+  { id: "plans", keys: ["요금제", "가격", "요금", "플러스"], label: () => "요금제",
+    answers: (it) => it.pricing !== "free" && (it.detailContent?.pricingPlans?.length ?? 0) > 0 },
+  { id: "subscribe", keys: ["구독", "해지"], label: () => "구독 해지", answers: mentions(/해지|구독 취소|구독을 취소/) },
+  // "○○ 다운로드·PC버전·앱"(챗GPT 월 6천 등)은 넣지 않는다: 본문에 앱 받는 법을 안내하는 페이지가 없다.
+  //   단어 검사로는 "앱 결제는 앱스토어에서", "앱 설치 없이", 청구서 "다운로드"까지 걸려 틀린 약속이 된다 (12/16 확인).
+  { id: "howto", keys: ["사용법", "쓰는법", "활용법"], label: () => "사용법", answers: (it) => !!it.detailContent?.startingGuide?.length },
+  { id: "login", keys: ["로그인"], label: () => "로그인", answers: mentions(/로그인/) },
+  { id: "home", keys: ["홈페이지", "사이트"], label: () => "홈페이지", answers: () => true }, // 페이지 맨 위에 공식 사이트 링크
+  { id: "contact", keys: ["고객센터"], label: () => "고객센터 전화번호", answers: (it) => !!it.contact },
+  { id: "apply", keys: ["신청", "신청방법"], label: () => "신청 방법", answers: mentions(/신청/) },
+  { id: "who", keys: ["대상", "조건", "자격"], label: () => "대상·조건", answers: mentions(/대상|조건|자격/) },
+  { id: "lookup", keys: ["조회", "조회방법"], label: () => "조회 방법", answers: mentions(/조회/) },
+  { id: "fee", keys: ["수수료"], label: () => "수수료", answers: mentions(/수수료/) },
+  { id: "transfer", keys: ["입금", "출금", "입금한도"], label: () => "입출금 방법", answers: mentions(/출금/) },
+  { id: "payday", keys: ["지급일"], label: () => "지급일", answers: mentions(/지급일|지급 시기|지급 날짜/) },
+  { id: "docs", keys: ["서류"], label: () => "필요 서류", answers: mentions(/서류/) },
+  { id: "period", keys: ["기간"], label: () => "신청 기간", answers: mentions(/신청 기간|접수 기간/) },
+];
+
+export const demandKey = (item: PickItem, categorySlug: string) => `${categorySlug}/${autoSlug(item)}`;
+
+// 제목에 넣을 검색 의도 (많이 찾는 순서). 무료·유료를 둘 다 찾으면 "무료·유료 차이" 하나로 합친다.
+export function demandIntents(item: PickItem, categorySlug: string): { id: string; label: string; volume: number }[] {
+  const demand = SEARCH_DEMAND[demandKey(item, categorySlug)];
+  if (!demand) return [];
+  const picked = SEARCH_INTENTS.map((intent) => ({
+    id: intent.id,
+    label: intent.label(item),
+    volume: intent.keys.reduce((sum, k) => sum + (demand[k] ?? 0), 0),
+    ok: intent.answers(item),
+  }))
+    .filter((x) => x.ok && x.volume >= DEMAND_MIN)
+    .sort((a, b) => b.volume - a.volume)
+    .map(({ id, label, volume }) => ({ id, label, volume }));
+  const free = picked.findIndex((x) => x.id === "free");
+  const paid = picked.findIndex((x) => x.id === "paid");
+  const merged =
+    free >= 0 && paid >= 0
+      ? [
+          ...picked.filter((_, i) => i !== free && i !== paid),
+          { id: "free-paid", label: "무료·유료 차이", volume: picked[free].volume + picked[paid].volume },
+        ].sort((a, b) => b.volume - a.volume)
+      : picked;
+  return merged.slice(0, DEMAND_MAX_INTENTS);
+}
+
+// 검색량 기반 제목 (의도가 2개 미만이거나 검색이 적으면 null → 기존 틀)
+function demandTitle(item: PickItem, categorySlug: string, tail: string): string | null {
+  const intents = demandIntents(item, categorySlug);
+  if (intents.length < 2 || intents[0].volume < DEMAND_LEAD_MIN) return null;
+  // 의도 이름 안에 "·"가 있어(무료·유료 차이) 의도 사이는 쉼표로 나눈다
+  return `${searchName(item)} ${intents.map((x) => x.label).join(", ")}${tail}`;
+}
+
+// 설명 첫 문장 — 고객센터를 찾는 사람에게 번호부터
+const contactAnswer = (it: PickItem) =>
+  it.contact ? `${searchName(it)} 고객센터 ${it.contact.phone}${it.contact.hours ? ` (${it.contact.hours})` : ""}. ` : "";
+
 export function hubMeta(item: PickItem, categorySlug = ""): { title: string; description: string } {
   const name = searchName(item);
   const alt = item.alternatives?.slice(0, 3).join("·") ?? ""; // 비면 설명에서 대안 문구를 뺀다 (빈 "()" 방지)
@@ -27201,34 +27299,34 @@ export function hubMeta(item: PickItem, categorySlug = ""): { title: string; des
   const sub = item.subItems?.length ?? 0;
   if (sub > 0) {
     return {
-      title: item.seoTitle ?? `${name} 신청 가능 항목 — ${sub}가지`,
-      description: `${name} 에서 신청·이용할 수 있는 ${sub}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${item.blurb}`,
+      title: item.seoTitle ?? demandTitle(item, categorySlug, ` — 신청 가능 항목 ${sub}가지`) ?? `${name} 신청 가능 항목 — ${sub}가지`,
+      description: `${contactAnswer(item)}${name} 에서 신청·이용할 수 있는 ${sub}가지 주요 서비스의 자격·금액·신청 시기·필요 서류·공식 채널을 한 페이지에서 비교. ${item.blurb}`,
     };
   }
   const type = pickPageType(item, categorySlug);
   if (type === "apply") {
     return {
-      title: item.seoTitle ?? `${name} 신청 방법·대상·문의처 — ${year} 이용 안내`,
-      description: `${name} 이용 안내 — ${item.blurb} 누가 이용할 수 있는지, 신청 방법과 순서, 자주 묻는 질문${alt ? `, 비슷한 공공 서비스(${alt})` : ""}까지 정리.`,
+      title: item.seoTitle ?? demandTitle(item, categorySlug, ` — ${year} 이용 안내`) ?? `${name} 신청 방법·대상·문의처 — ${year} 이용 안내`,
+      description: `${contactAnswer(item)}${name} 이용 안내 — ${item.blurb} 누가 이용할 수 있는지, 신청 방법과 순서, 자주 묻는 질문${alt ? `, 비슷한 공공 서비스(${alt})` : ""}까지 정리.`,
     };
   }
   if (type === "exchange") {
     // 거래소는 쓰는 것 자체는 무료라도 거래 수수료가 있다 — "무료 사용법" 대신 수수료·입금 은행·주의사항을 묻는 제목
     return {
-      title: item.seoTitle ?? `${name} 수수료·입금 방법·주의사항 — ${year}`,
-      description: `${name} 수수료: ${priceAnswer(item)}. ${item.blurb} ${contentSummary(item)}`.trim(),
+      title: item.seoTitle ?? demandTitle(item, categorySlug, ` — 주의사항 ${year}`) ?? `${name} 수수료·입금 방법·주의사항 — ${year}`,
+      description: `${contactAnswer(item)}${name} 수수료: ${priceAnswer(item)}. ${item.blurb} ${contentSummary(item)}`.trim(),
     };
   }
   if (type === "lookup") {
     return {
-      title: item.seoTitle ?? `${name} 이용 방법·조회 안내 — ${year} 공식 사이트`,
-      description: `${name} 이용 안내 — ${item.blurb} 무엇을 찾아볼 수 있는지, 이용 방법, 자주 묻는 질문${alt ? `, 비슷한 공식 사이트(${alt})` : ""}까지 정리.`,
+      title: item.seoTitle ?? demandTitle(item, categorySlug, ` — ${year} 이용 안내`) ?? `${name} 이용 방법·조회 안내 — ${year} 공식 사이트`,
+      description: `${contactAnswer(item)}${name} 이용 안내 — ${item.blurb} 무엇을 찾아볼 수 있는지, 이용 방법, 자주 묻는 질문${alt ? `, 비슷한 공식 사이트(${alt})` : ""}까지 정리.`,
     };
   }
-  const korean = item.korean ? " · 한국어 지원" : "";
+  const korean = showKorean(item) ? " · 한국어 지원" : "";
   return {
-    title: item.seoTitle ?? TOOL_TITLE[item.pricing](item),
-    description: `${name} 가격: ${priceAnswer(item)}${korean}. ${item.blurb} ${contentSummary(item)}`.trim(),
+    title: item.seoTitle ?? demandTitle(item, categorySlug, "") ?? TOOL_TITLE[item.pricing](item),
+    description: `${contactAnswer(item)}${name} 가격: ${priceAnswer(item)}${korean}. ${item.blurb} ${contentSummary(item)}`.trim(),
   };
 }
 

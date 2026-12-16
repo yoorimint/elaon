@@ -18,6 +18,7 @@ import {
   type SubItem,
   type DetailContent,
   type PickItem,
+  type Contact,
   type PickCategory,
 } from "@/lib/picks";
 import {
@@ -265,6 +266,7 @@ function BasicFactsSection({ item }: { item: PickItem }) {
             {item.pricingNote ?? pricingLabel(item.pricing)}
           </dd>
         </div>
+        {item.contact && <ContactFact contact={item.contact} />}
         {item.founded && (
           <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
             <dt className="text-[12px] font-semibold text-neutral-500 mb-1">
@@ -287,6 +289,33 @@ function BasicFactsSection({ item }: { item: PickItem }) {
         )}
       </dl>
     </section>
+  );
+}
+
+// 고객센터 — 번호는 눌러서 바로 걸 수 있게, 확인한 공식 페이지와 날짜를 같이 (출처가 분명해야 AI 검색도 인용한다)
+function ContactFact({ contact }: { contact: Contact }) {
+  const tel = /^[\d-]+$/.test(contact.phone) ? `tel:${contact.phone.replace(/-/g, "")}` : null;
+  return (
+    <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+      <dt className="text-[12px] font-semibold text-neutral-500 mb-1">☎️ 고객센터</dt>
+      <dd className="text-[14px] text-neutral-800 dark:text-neutral-200">
+        {tel ? (
+          <a href={tel} className="font-semibold text-brand">
+            {contact.phone}
+          </a>
+        ) : (
+          contact.phone
+        )}
+        {contact.hours && <span> · {contact.hours}</span>}
+        {contact.note && <span> · {contact.note}</span>}
+        <span className="block mt-1 text-[12px] text-neutral-500">
+          <a href={contact.source} target="_blank" rel="noopener noreferrer" className="underline">
+            공식 안내
+          </a>{" "}
+          기준 {contact.checkedAt} 확인
+        </span>
+      </dd>
+    </div>
   );
 }
 

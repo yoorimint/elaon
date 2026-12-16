@@ -184,6 +184,23 @@ test("민간 서비스(로톡)는 공공 사이트 제목('공식 사이트')을
   assert.doesNotMatch(hubMeta(lawtalk.item, "law").title, /공식 사이트|조회 안내/);
 });
 
+test("대안이 없는 공공 페이지 설명에 빈 괄호 '()'가 나오지 않는다", () => {
+  const d = hubMeta(item({ name: "P", alternatives: [], pageType: "lookup" })).description;
+  assert.doesNotMatch(d, /\(\)/);
+  assert.match(d, /자주 묻는 질문까지 정리\.$/);
+  for (const e of listHubs()) assert.doesNotMatch(hubMeta(e.item, e.categorySlug).description, /\(\)/, e.hubSlug);
+});
+
+test("국내 서비스 가격 제목은 '한국 결제'가 아니라 '결제'로 끝난다", () => {
+  assert.match(hubMeta(item({ name: "K", pricing: "freemium", domestic: true })).title, /요금제·사용법·결제$/);
+  assert.match(hubMeta(item({ name: "K", pricing: "paid", domestic: true })).title, /플랜 비교·사용법·결제$/);
+  assert.match(hubMeta(item({ name: "F", pricing: "paid" })).title, /사용법·한국 결제$/);
+  // .kr 주소는 국내 서비스 — 표시를 빠뜨리면 "한국 결제"가 다시 붙는다
+  for (const e of listHubs()) {
+    if (new URL(e.item.url).hostname.endsWith(".kr")) assert.doesNotMatch(hubMeta(e.item, e.categorySlug).title, /한국 결제/, e.hubSlug);
+  }
+});
+
 console.log("검색 제목·설명 (SEO)");
 
 test("일반 서비스 제목은 가격에 따라 검색자의 질문으로 시작한다", () => {

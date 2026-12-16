@@ -23,6 +23,9 @@ import {
   listHubs,
   pickPageType,
   displayName,
+  demandIntents,
+  demandKey,
+  DEMAND_LEAD_MIN,
   livePickCount,
   totalPickCount,
   type PickCategory,
@@ -31,6 +34,8 @@ import {
 import { logoCandidates } from "@/components/SiteLogo";
 import { pickVisit } from "@/components/PickEnded";
 import { changedPaths, pickPageFingerprints } from "./ops/picks-indexnow";
+import { demandOf } from "./ops/build-search-demand";
+import { SEARCH_DEMAND } from "@/lib/picks-search-demand";
 import { COMPARISONS } from "@/lib/comparisons";
 import { CHECKLISTS } from "@/lib/checklists";
 import { comparisonLengthIssues, pickLengthIssues } from "./content-length";
@@ -143,8 +148,9 @@ test("종료 항목 상세 페이지 제목은 '사용법·가격 가이드' 가
 console.log("상세 페이지 제목 틀");
 
 test("공공 신청형은 '신청 방법·대상·문의처', 조회형은 '이용 방법·조회 안내' 제목을 쓴다", () => {
+  // k-pass 처럼 검색량이 많은 페이지는 검색량 제목을 쓴다 (아래 "검색량 제목" 테스트)
   const by = (slug: string) => listHubs().find((e) => e.hubSlug === slug)!;
-  for (const slug of ["k-pass", "helplaw24", "silson24", "digital-baeumteo"]) {
+  for (const slug of ["helplaw24", "silson24", "digital-baeumteo"]) {
     const e = by(slug);
     assert.match(hubMeta(e.item, e.categorySlug).title, /신청 방법·대상·문의처/, slug);
   }
@@ -483,6 +489,70 @@ test("hubSlug 는 전체에서 겹치지 않는다", () => {
     if (!it.hubSlug) continue;
     assert.ok(!seen.has(it.hubSlug), `${it.hubSlug}: ${seen.get(it.hubSlug)} / ${it.name}`);
     seen.set(it.hubSlug, it.name);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 검색량 기반 제목 (12/16) — 네이버 실제 검색어(이름 + 의도)로 제목을 짓되, 본문이 답하는 것만
+// ---------------------------------------------------------------------------
+test("검색량 표는 원자료에서 만든 그대로다 (손으로 고치지 않음)", () => {
+  const dir = "scripts/ops/data";
+  const files = execFileSync("ls", [dir]).toString().split("\n").filter((f) => f.startsWith("keyword-volume-")).sort();
+  const raw = JSON.parse(readFileSync(join(dir, files[files.length - 1]), "utf8"));
+  const rebuilt: Record<string, Record<string, number>> = {};
+  for (const [k, page] of Object.entries(raw.pages)) {
+    const d = demandOf(page as never);
+    if (Object.keys(d).length) rebuilt[k] = d;
+  }
+  assert.deepEqual(SEARCH_DEMAND, rebuilt, "npx tsx scripts/ops/build-search-demand.ts <원자료> 로 다시 만드세요");
+});
+
+test("검색량 표의 페이지 주소는 모두 실제 상세 페이지다 (주소가 바뀌면 제목이 조용히 옛 틀로 돌아감)", () => {
+  const keys = new Set(listHubs().map((h) => demandKey(h.item, h.categorySlug)));
+  const hubs = new Set(listHubs().map((h) => `${h.categorySlug}/${h.hubSlug}`));
+  const bad = Object.keys(SEARCH_DEMAND).filter((k) => !keys.has(k) || !hubs.has(k));
+  assert.deepEqual(bad, []);
+});
+
+test("검색량 제목: 많이 찾는 의도부터, 본문이 답하는 것만, 검색 적은 페이지는 옛 틀", () => {
+  const claude = listHubs().find((h) => h.categorySlug === "ai" && h.hubSlug === "claude")!;
+  const title = hubMeta(claude.item, "ai").title;
+  assert.ok(title.startsWith("클로드 (Claude) 요금제"), title); // 클로드 요금제 월 7만 > 무료
+  for (const h of listHubs()) {
+    const t = hubMeta(h.item, h.categorySlug).title;
+    // 앱 받는 법을 안내하는 페이지가 없다 — 자동 제목은 "다운로드"를 약속하지 않는다
+    //   (직접 지정 seoTitle 은 예외: 유디오 "다운로드 안 됨"처럼 본문이 그 질문에 답함)
+    if (!h.item.seoTitle) assert.ok(!/다운로드/.test(t), `${h.hubSlug}: ${t}`);
+    const intents = demandIntents(h.item, h.categorySlug);
+    const toolSingle = pickPageType(h.item, h.categorySlug) === "tool" && !h.item.subItems?.length &&
+      intents.length === 1 && intents[0].id !== "contact"; // 일반 서비스 의도 1개는 기존 질문형 제목 유지
+    if (!h.item.seoTitle && intents.length && intents[0].volume >= DEMAND_LEAD_MIN && !toolSingle) {
+      for (const x of intents) assert.ok(t.includes(x.label), `${h.hubSlug}: ${t} ← ${x.label}`);
+    }
+  }
+  // 쿠팡: 조합 검색이 적고(최대 월 900) "가격"은 상품 가격이라 옛 틀 유지
+  const coupang = listHubs().find((h) => h.hubSlug === "coupang")!;
+  assert.ok(hubMeta(coupang.item, coupang.categorySlug).title.includes("무료로 어디까지"));
+});
+
+test("제목에 고객센터를 쓰면 본문에 공식 확인한 번호가 있고 설명 첫머리가 그 번호다", () => {
+  for (const h of listHubs()) {
+    const m = hubMeta(h.item, h.categorySlug);
+    const c = h.item.contact;
+    if (m.title.includes("고객센터")) assert.ok(c, `${h.hubSlug}: 번호 없이 고객센터 제목`);
+    if (!c) continue;
+    assert.match(c.source, /^https:\/\//, `${h.hubSlug}: 출처`);
+    assert.match(c.checkedAt, /^\d{4}-\d{2}-\d{2}$/, `${h.hubSlug}: 확인일`);
+    assert.ok(c.phone.trim(), `${h.hubSlug}: 번호`);
+    assert.ok(m.description.includes(`고객센터 ${c.phone}`), `${h.hubSlug}: 설명에 번호`);
+  }
+});
+
+test("국내 서비스(한글 이름) 제목·설명에 '한국어 지원'을 쓰지 않는다 (당연한 말, 검색도 없음)", () => {
+  for (const h of listHubs()) {
+    if (!/[가-힣]/.test(h.item.name) && !h.item.domestic) continue;
+    const m = hubMeta(h.item, h.categorySlug);
+    assert.ok(!m.title.includes("한국어 지원") && !m.description.includes("한국어 지원"), `${h.hubSlug}: ${m.title}`);
   }
 });
 

@@ -18,6 +18,7 @@ import {
   type SubItem,
   type DetailContent,
   type PickItem,
+  type Contact,
   type PickCategory,
 } from "@/lib/picks";
 import {
@@ -213,6 +214,7 @@ function HeroSection({ item }: { item: PickItem }) {
               {item.name} {visit.label} ↗
             </a>
           )}
+          {item.contact && <ContactLine contact={item.contact} />}
         </div>
       </header>
     </>
@@ -287,6 +289,32 @@ function BasicFactsSection({ item }: { item: PickItem }) {
         )}
       </dl>
     </section>
+  );
+}
+
+// 고객센터 — 맨 위 바로가기 아래 한 줄 (모든 상세 페이지 공통). "○○ 고객센터"로 찾아온 사람에게 답 먼저.
+// 번호는 눌러서 바로 걸 수 있게, 확인한 공식 페이지와 날짜를 같이 (출처가 분명해야 AI 검색도 인용한다)
+function ContactLine({ contact }: { contact: Contact }) {
+  const tel = /^[\d-]+$/.test(contact.phone) ? `tel:${contact.phone.replace(/-/g, "")}` : null;
+  return (
+    <p className="mt-3 text-[14px] text-neutral-700 dark:text-neutral-300">
+      ☎️ 고객센터{" "}
+      {tel ? (
+        <a href={tel} className="font-bold text-brand">
+          {contact.phone}
+        </a>
+      ) : (
+        <b>{contact.phone}</b>
+      )}
+      {contact.hours && <span> · {contact.hours}</span>}
+      {contact.note && <span> · {contact.note}</span>}
+      <span className="block mt-0.5 text-[12px] text-neutral-500">
+        <a href={contact.source} target="_blank" rel="noopener noreferrer" className="underline">
+          공식 안내
+        </a>{" "}
+        기준 {contact.checkedAt} 확인
+      </span>
+    </p>
   );
 }
 

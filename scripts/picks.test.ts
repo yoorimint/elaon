@@ -3,9 +3,11 @@
 //  - 서비스 종료 표시: 지우지 않고 안내, 다른 항목의 대안·추천에서 빠지는지
 //  - 직접 지정한 로고: icon.horse 글자 타일 대신 공식 로고가 먼저 쓰이는지, 파일이 실제로 있는지
 //  - 상세 페이지 주소(hubSlug)가 겹치지 않는지
+//  - 운영 점검 '로고받기' 의 아이콘 주소 추출 (scripts/ops/icon-links.py)
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   COUNT_TOKEN,
@@ -151,6 +153,30 @@ test("사이트 안 로고 파일(/img/...)은 실제로 public 에 있다", () 
 test("법률구조 플랫폼은 공식 로고를 직접 지정한다 (글자 타일 'H' 방지)", () => {
   const h = allItems().find((it) => it.hubSlug === "helplaw24");
   assert.equal(h?.logoUrl, "/img/picks/helplaw24.png");
+});
+
+test("로고받기: HTML 에서 apple-touch-icon → 큰 icon → og:image → 표준 경로 순으로 절대 주소를 뽑는다", () => {
+  const html =
+    '<link rel="icon" sizes="32x32" href="/a32.png"><link rel="icon" sizes="192x192" href="/a192.png">' +
+    '<meta property="og:image" content="https://cdn.x/og.jpg"><link rel="apple-touch-icon" href="t.png">';
+  const out = execFileSync("python3", ["-I", "scripts/ops/icon-links.py", "https://ex.kr/sub/"], { input: html }).toString().trim().split("\n");
+  assert.deepEqual(out, [
+    "https://ex.kr/sub/t.png",
+    "https://ex.kr/a192.png",
+    "https://ex.kr/a32.png",
+    "https://cdn.x/og.jpg",
+    "https://ex.kr/apple-touch-icon.png",
+    "https://ex.kr/favicon.ico",
+  ]);
+});
+
+test("로고받기 단계는 운영 점검에 있고, 받은 파일을 artifact 로 올리며 HTML 본문은 로그에 찍지 않는다", () => {
+  const wf = readFileSync(".github/workflows/ops-check.yml", "utf8");
+  assert.match(wf, /contains\(github\.event\.head_commit\.message, '로고받기'\)/);
+  assert.match(wf, /actions\/upload-artifact@v4[\s\S]*name: picks-logos/);
+  assert.match(wf, /rm -f "logo-out\/\$name\.html"/);
+  const list = readFileSync(".github/logo-fetch-list", "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
+  for (const l of list) assert.match(l, /^[a-z0-9-]+ https:\/\/\S+$/, l);
 });
 
 console.log("상세 페이지 주소");

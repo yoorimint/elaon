@@ -27385,6 +27385,7 @@ export const SEARCH_INTENTS: SearchIntent[] = [
   { id: "apply", keys: ["신청", "신청방법"], label: () => "신청 방법", answers: mentions(/신청/) },
   { id: "who", keys: ["대상", "조건", "자격"], label: () => "대상·조건", answers: mentions(/대상|조건|자격/) },
   { id: "lookup", keys: ["조회", "조회방법"], label: () => "조회 방법", answers: mentions(/조회/) },
+  { id: "issue", keys: ["발급", "발급방법"], label: () => "발급 방법", answers: mentions(/발급/) }, // 예: 범죄경력회보서 발급 (월 6만)
   { id: "fee", keys: ["수수료"], label: () => "수수료", answers: mentions(/수수료/) },
   { id: "transfer", keys: ["입금", "출금", "입금한도"], label: () => "입출금 방법", answers: mentions(/출금/) },
   { id: "payday", keys: ["지급일"], label: () => "지급일", answers: mentions(/지급일|지급 시기|지급 날짜/) },

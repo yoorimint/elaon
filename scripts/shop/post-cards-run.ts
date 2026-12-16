@@ -71,7 +71,7 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   return { rows, error: null };
 }
 
-async function loadPost(sb: SupabaseClient, slug: string): Promise<PickPost | null> {
+export async function loadPost(sb: SupabaseClient, slug: string): Promise<PickPost | null> {
   const { data, error } = await sb.from("shop_posts").select("slug,title,content").eq("slug", slug).eq("status", "published").maybeSingle();
   if (error) throw new Error(`글 읽기 실패: ${error.message}`);
   const p = data as { slug: string; title: string; content: unknown } | null;

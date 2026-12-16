@@ -33,6 +33,7 @@ import {
   forcedTodo,
   parseForcedKeywords,
   pickCardForPost,
+  chooseProductForPost,
   pickTargets,
   postExcerpt,
   toCardWebp,
@@ -257,6 +258,18 @@ async function main() {
     assert.ok(!out.log.includes(BODY_SECRET) && !out.log.includes("가죽 패드\"") && !out.log.includes("깨끗한 패드"), "로그에 본문·AI 설명 없음");
     assert.match(out.log, /검색어 "가죽 마우스패드" → 상품 1758732885 "그리디파머스 가죽 마우스 패드"/);
     assert.ok(toContextCard(out.save), "화면 검사도 통과");
+  });
+
+  // 12/16 모델 비교 시험(scripts/ops/card-model-compare.ts)이 저장 없이 고르기만 하려고 쓴다
+  await test("고르기만(chooseProductForPost): 검색어·상품까지만, 딥링크·사진은 부르지 않음", async () => {
+    const { deps, calls } = fakeDeps();
+    const out = await chooseProductForPost(mousePost, deps);
+    assert.equal(out.kind, "chosen");
+    if (out.kind !== "chosen") return;
+    assert.equal(out.keyword, "가죽 마우스패드");
+    assert.equal(out.product.productId, "1758732885");
+    assert.deepEqual(calls.deeplink, []);
+    assert.deepEqual(calls.image, []);
   });
 
   await test("글 하나 고르기: 모든 글에 카드 — 금융 제목도 AI 검색어로 카드, AI 가 -1·범위 밖이면 검색 1위 후보", async () => {

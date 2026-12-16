@@ -337,7 +337,15 @@ const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).repla
 // forcedKeyword: 사장님이 정한 검색어 (지정 요청 — parseForcedKeywords). 있으면 AI 검색어 단계를 건너뛴다 (금지 품목 거르기·링크 검사는 그대로)
 const FORCED_TOP_PICK = { index: null, why: "AI 상품 고르기가 막혀 지정 검색어의 검색 1위" } as const;
 
-export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyword: string | null = null): Promise<PickOutcome> {
+// 1~3단계(검색어 → 쿠팡 검색 → AI 선택)만: 링크·사진·저장 없이 "무엇을 골랐는지"까지.
+// pickCardForPost 와 모델 비교 시험(scripts/ops/card-model-compare.ts)이 같이 쓴다.
+export type ProductChoice = { kind: "chosen"; keyword: string; product: CoupangProduct; why: string };
+
+export async function chooseProductForPost(
+  post: PickPost,
+  deps: Pick<PickDeps, "ask" | "search">,
+  forcedKeyword: string | null = null,
+): Promise<ProductChoice | PickOutcome> {
   const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
   const none = (keyword: string | null, reason: string, log: string): PickOutcome => ({ kind: "none", save: { ...base, status: "none", keyword, reason }, log });
 
@@ -381,7 +389,14 @@ export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyw
   if (!pick && forcedKeyword) pick = FORCED_TOP_PICK;
   if (!pick) return { kind: "retry", log: "AI 상품 고르기 응답 모양이 틀림 — 다음 실행에 다시" };
   // AI 가 맞는 후보가 없다고 해도 검색 1위 후보 (모든 글에 카드 — 금지 품목은 후보에서 이미 빠짐)
-  const product = candidates[pick.index ?? 0];
+  return { kind: "chosen", keyword, product: candidates[pick.index ?? 0], why: pick.why };
+}
+
+export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyword: string | null = null): Promise<PickOutcome> {
+  const choice = await chooseProductForPost(post, deps, forcedKeyword);
+  if (choice.kind !== "chosen") return choice;
+  const { keyword, product } = choice;
+  const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
 
   // 4) 우리 파트너스 단축 링크
   let link: CoupangDeeplink | undefined;
@@ -403,7 +418,7 @@ export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyw
   }
 
   const name = cardName(product.name);
-  const save: PostCardSave = { ...base, status: "card", keyword, product_id: Number(product.productId), name, image_url: imageUrl, href: checked.href, reason: pick.why };
+  const save: PostCardSave = { ...base, status: "card", keyword, product_id: Number(product.productId), name, image_url: imageUrl, href: checked.href, reason: choice.why };
   // 화면이 쓰는 검사를 저장 전에도 한 번 (통과 못 하면 화면에 안 나오는 줄을 만들지 않게)
   if (!toContextCard(save)) return { kind: "error", log: `상품 ${product.productId} 카드 값 검사 실패 — 저장 안 함` };
   return { kind: "card", save, log: `검색어 "${keyword}" → 상품 ${product.productId} "${name}"` };

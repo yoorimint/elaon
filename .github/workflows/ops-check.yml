@@ -297,6 +297,15 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/gemini-diagnose.ts
 
+      # 상품 카드 모델 비교 (flash-lite 로 다시 골라 지금 카드와 나란히) — 커밋 메시지에 '카드비교'. 저장 안 함, 쿠팡 검색 글마다 1번 (scripts/ops/card-model-compare.ts)
+      - name: 상품 카드 모델 비교
+        if: contains(github.event.head_commit.message, '카드비교')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/card-model-compare.ts
+
       # 파트너스 링크 추적 코드 점검 (글 맞춤 상품 카드 작업과 같은 검사) — 커밋 메시지에 '링크점검'. 딥링크 1회, 저장 안 함 (scripts/ops/deeplink-tag-check.ts)
       - name: 파트너스 링크 추적 코드 점검
         if: contains(github.event.head_commit.message, '링크점검')

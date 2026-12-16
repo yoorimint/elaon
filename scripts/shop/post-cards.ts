@@ -1,5 +1,5 @@
 // 글 맞춤 상품 카드 고르기 — GitHub Actions "shop post cards" 용 실행 파일 (수동·작업 브랜치 점검 파일 push).
-// 매시간 예약은 서버 crontab 이 한다 (scripts/server/post-cards-cron.sh → /api/shop/post-cards). 실제 일은 post-cards-run.ts.
+// 15분마다 예약은 서버 crontab 이 한다 (scripts/server/post-cards-cron.sh → /api/shop/post-cards). 실제 일은 post-cards-run.ts.
 // 지정 검색어: 워크플로가 요청 파일(.github/post-cards-request)을 POST_CARD_FORCE 로 넘긴다 (push 때만).
 // 필요: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. 저장소가 공개라 로그도 공개 — 키·글 본문은 찍지 않는다.
 

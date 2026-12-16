@@ -15,9 +15,14 @@ import { CoupangApiError, SEARCH_LIMIT_MAX, priceText, productUrlOf, type Coupan
 import { CARD_HREF_PATTERN, toContextCard, type PostCardStatus } from "@/lib/post-cards";
 import { flattenBlocks, type ShopManualBlock } from "@/lib/shop-post-types";
 
-// 한 번 실행에 볼 글 수: 쿠팡 검색 API 가 시간당 약 10회 (src/lib/coupang-api.ts 맨 위 주석). 글 하나에 검색 1회
-// — 사이트의 챗GPT 도구도 같은 키로 검색하므로 매시 실행이 한도의 절반을 넘지 않게
-export const POST_CARDS_PER_RUN = 4;
+// 실행 횟수·한 번에 볼 글 수: 서버 crontab 이 15분마다(시간당 POST_CARDS_RUNS_PER_HOUR 번 — .github/workflows/deploy.yml) 부르고,
+// 한 번에 1편만 본다. 쿠팡 검색 API 가 시간당 약 10회(src/lib/coupang-api.ts 맨 위 주석)이고 글 하나에 검색 1회라
+// 시간당 최대 검색은 4회 — 사이트의 챗GPT 도구도 같은 키로 검색하므로 한도의 절반을 넘지 않게.
+// 12/16: AI 가 막혀도 재시도가 잦도록 매시 4편 → 15분마다 1편 (시간당 최대 검색 횟수는 그대로).
+export const POST_CARDS_RUNS_PER_HOUR = 4;
+export const POST_CARDS_PER_RUN = 1;
+// 사장님 지정 검색어(작업 브랜치 점검 실행)는 손으로 돌리는 드문 실행이라 따로 최대 4편
+export const FORCED_CARDS_PER_RUN = 4;
 export const CARD_SEARCH_LIMIT = SEARCH_LIMIT_MAX; // 검색 한 번에 받을 후보 수 (10)
 export const BODY_EXCERPT_CHARS = 1500; // AI 에 줄 본문 앞부분
 export const PICK_SUMMARY_CHARS = 600; // 상품 고르기 단계에 줄 본문 앞부분
@@ -106,7 +111,7 @@ export function forcedTodo(
   forced: ReadonlyMap<string, string>,
   published: ReadonlySet<string>,
   rows: readonly { slug: string; status: string; keyword?: string | null }[],
-  max = POST_CARDS_PER_RUN,
+  max = FORCED_CARDS_PER_RUN,
 ): string[] {
   const doneWith = new Map(rows.filter((r) => r.status === "card").map((r) => [r.slug, r.keyword ?? null]));
   return [...forced]
@@ -116,7 +121,8 @@ export function forcedTodo(
 }
 
 export function pickTargets<T extends { slug: string }>(posts: readonly T[], done: ReadonlySet<string>, max = POST_CARDS_PER_RUN): T[] {
-  return posts.filter((p) => !done.has(p.slug)).slice(0, max);
+  // max 가 0 이하면 아무것도 (slice 에 음수를 넘기면 "뒤에서 빼고 전부"가 되므로 막는다)
+  return max > 0 ? posts.filter((p) => !done.has(p.slug)).slice(0, max) : [];
 }
 
 // 카드 없음(none) 줄 자동 재시도 — 사장님이 지켜보지 않아도 결국 모든 글에 카드가 붙게.
@@ -133,11 +139,11 @@ export function noneDueForRetry(row: { status: string; picked_at: string }, now:
 
 // ---------- AI ----------
 
-// 카드 고르기 AI 호출 조건 (매시 실행·키점검 실전 시험이 같이 쓴다).
-// lite 모델도 허용: 검색어 2~4단어·후보 번호 고르기는 가벼운 모델로 충분하다.
-// 12/16 후드 글: flash 모델이 전부 지연·503·빈 응답이고 Claude 는 크레딧 부족이라, 강한 모델만 쓰게 하니 350초 끝에 "다음에 다시"가 됐다
-// (같은 때 lite 는 바로 응답). 강한 모델부터 시도하고 다 막히면 lite 로 내려간다.
-export const CARD_AI_OPTIONS = { maxOutputTokens: 1024, strongOnly: false, timeoutMs: 60_000 } as const;
+// 카드 고르기 AI 호출 조건 (15분 실행·키점검 실전 시험이 같이 쓴다).
+// flash 만 쓴다 (lite 안 씀 — 사장님 결정 12/16). 막히면 저장하지 않고 15분 뒤 다시 시도한다.
+// 근거: 12/16 lite 비교 시험(scripts/ops/card-model-compare.ts)에서 5편 중 2편은 flash 와 같은 상품, 2편은 flash 쪽이 글에 더 맞았고,
+// lite 도 503 이 나서 막힘을 피하지 못했다. 새 글은 하루 2편 안팎이라 자주 다시 시도하는 편이 낫다.
+export const CARD_AI_OPTIONS = { maxOutputTokens: 1024, strongOnly: true, timeoutMs: 60_000 } as const;
 
 export const KEYWORD_SCHEMA = {
   type: "object",
@@ -337,7 +343,15 @@ const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).repla
 // forcedKeyword: 사장님이 정한 검색어 (지정 요청 — parseForcedKeywords). 있으면 AI 검색어 단계를 건너뛴다 (금지 품목 거르기·링크 검사는 그대로)
 const FORCED_TOP_PICK = { index: null, why: "AI 상품 고르기가 막혀 지정 검색어의 검색 1위" } as const;
 
-export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyword: string | null = null): Promise<PickOutcome> {
+// 1~3단계(검색어 → 쿠팡 검색 → AI 선택)만: 링크·사진·저장 없이 "무엇을 골랐는지"까지.
+// pickCardForPost 와 모델 비교 시험(scripts/ops/card-model-compare.ts)이 같이 쓴다.
+export type ProductChoice = { kind: "chosen"; keyword: string; product: CoupangProduct; why: string };
+
+export async function chooseProductForPost(
+  post: PickPost,
+  deps: Pick<PickDeps, "ask" | "search">,
+  forcedKeyword: string | null = null,
+): Promise<ProductChoice | PickOutcome> {
   const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
   const none = (keyword: string | null, reason: string, log: string): PickOutcome => ({ kind: "none", save: { ...base, status: "none", keyword, reason }, log });
 
@@ -381,7 +395,14 @@ export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyw
   if (!pick && forcedKeyword) pick = FORCED_TOP_PICK;
   if (!pick) return { kind: "retry", log: "AI 상품 고르기 응답 모양이 틀림 — 다음 실행에 다시" };
   // AI 가 맞는 후보가 없다고 해도 검색 1위 후보 (모든 글에 카드 — 금지 품목은 후보에서 이미 빠짐)
-  const product = candidates[pick.index ?? 0];
+  return { kind: "chosen", keyword, product: candidates[pick.index ?? 0], why: pick.why };
+}
+
+export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyword: string | null = null): Promise<PickOutcome> {
+  const choice = await chooseProductForPost(post, deps, forcedKeyword);
+  if (choice.kind !== "chosen") return choice;
+  const { keyword, product } = choice;
+  const base = { slug: post.slug, section: post.section, product_id: null, name: null, image_url: null, href: null };
 
   // 4) 우리 파트너스 단축 링크
   let link: CoupangDeeplink | undefined;
@@ -403,7 +424,7 @@ export async function pickCardForPost(post: PickPost, deps: PickDeps, forcedKeyw
   }
 
   const name = cardName(product.name);
-  const save: PostCardSave = { ...base, status: "card", keyword, product_id: Number(product.productId), name, image_url: imageUrl, href: checked.href, reason: pick.why };
+  const save: PostCardSave = { ...base, status: "card", keyword, product_id: Number(product.productId), name, image_url: imageUrl, href: checked.href, reason: choice.why };
   // 화면이 쓰는 검사를 저장 전에도 한 번 (통과 못 하면 화면에 안 나오는 줄을 만들지 않게)
   if (!toContextCard(save)) return { kind: "error", log: `상품 ${product.productId} 카드 값 검사 실패 — 저장 안 함` };
   return { kind: "card", save, log: `검색어 "${keyword}" → 상품 ${product.productId} "${name}"` };

@@ -1,5 +1,5 @@
 // POST /api/shop/post-cards — 생활정보 글 맞춤 상품 카드 고르기 1회 (scripts/shop/post-cards-run.ts).
-// 서버 crontab 이 매시 41분에 부른다 (scripts/server/post-cards-cron.sh, 배포가 설치).
+// 서버 crontab 이 15분마다(11·26·41·56분) 부른다 (scripts/server/post-cards-cron.sh, 배포가 설치).
 // GitHub 예약 실행이 한 번도 돌지 않아(2026-12-15 확인) 노션 동기화와 같은 방식으로 옮겼다.
 // 인증: 노션 예약 실행과 같은 비밀값 헤더 (x-notion-cron-secret = shop_secrets.NOTION_CRON_SECRET). 관리자 버튼 경로는 없다.
 // 응답: 결과 한 줄(summary)과 글별 기록(lines — 글 주소·검색어·상품 번호만, 키·본문 없음). 서버 cron 기록에는 summary 만 남긴다.

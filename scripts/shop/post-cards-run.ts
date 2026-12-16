@@ -1,5 +1,5 @@
 // 글 맞춤 상품 카드 고르기 1회 — 실행 방법 두 가지가 같이 쓴다.
-//  1) 예약: 서버 crontab 매시 41분 (scripts/server/post-cards-cron.sh → POST /api/shop/post-cards, 배포가 설치)
+//  1) 예약: 서버 crontab 15분마다 (scripts/server/post-cards-cron.sh → POST /api/shop/post-cards, 배포가 설치)
 //     GitHub 예약 실행이 한 번도 돌지 않아(2026-12-15 확인) 노션 동기화처럼 서버 안으로 옮김
 //  2) 점검·지정 검색어: GitHub Actions "shop post cards" (scripts/shop/post-cards.ts — 수동·작업 브랜치 push)
 // 공개된 생활정보 글 중 아직 표(post_product_cards)에 줄이 없는 글을 최신 글부터 POST_CARDS_PER_RUN 편씩 본다.
@@ -71,7 +71,7 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   return { rows, error: null };
 }
 
-async function loadPost(sb: SupabaseClient, slug: string): Promise<PickPost | null> {
+export async function loadPost(sb: SupabaseClient, slug: string): Promise<PickPost | null> {
   const { data, error } = await sb.from("shop_posts").select("slug,title,content").eq("slug", slug).eq("status", "published").maybeSingle();
   if (error) throw new Error(`글 읽기 실패: ${error.message}`);
   const p = data as { slug: string; title: string; content: unknown } | null;
@@ -88,7 +88,7 @@ async function save(sb: SupabaseClient, row: PostCardSave): Promise<void> {
 export async function runPostCards(opts: RunOptions): Promise<RunResult> {
   const { sb, log } = opts;
   if (!showsContextCard(SECTION)) throw new Error(`화면 설정(CONTEXT_CARD_SECTIONS)에 ${SECTION} 이 없음`);
-  resetRunState(); // 서버에서 매시간 같은 프로세스로 돌므로 지난 실행의 "막힌 모델" 기억을 지운다
+  resetRunState(); // 서버에서 15분마다 같은 프로세스로 돌므로 지난 실행의 "막힌 모델" 기억을 지운다
   resetUsage();
 
   // 표 확인 + 이미 본 글
@@ -116,7 +116,7 @@ export async function runPostCards(opts: RunOptions): Promise<RunResult> {
   // 이미 본 글은 건너뛰되, 카드 없음 줄 중 다시 볼 때가 된 것(noneDueForRetry)은 다시 고른다
   const retry = done.rows.filter((r) => noneDueForRetry(r));
   const skip = new Set([...done.rows.filter((r) => !noneDueForRetry(r)).map((r) => r.slug), ...forcedTargets.map((t) => t.slug)]);
-  const targets = [...forcedTargets, ...pickTargets(posts.rows, skip, POST_CARDS_PER_RUN - forcedTargets.length)];
+  const targets = [...forcedTargets, ...pickTargets(posts.rows, skip, Math.max(0, POST_CARDS_PER_RUN - forcedTargets.length))];
   log(`공개 생활정보 글 ${posts.rows.length}편 · 표에 있는 글 ${done.rows.length}편 (카드 없음 재시도 대상 ${retry.length}편) · 이번에 볼 글 ${targets.length}편 (지정 ${forcedTargets.length}편, 한 번에 최대 ${POST_CARDS_PER_RUN}편)`);
   if (!targets.length) return { ...EMPTY_RESULT };
 

@@ -10,9 +10,10 @@ import { SECTION_META, sectionPostPath, type PostSection } from "./post-section"
 export const isSlug = (s: unknown): s is string => typeof s === "string" && /^[\w-]{1,80}$/.test(s);
 
 // 섹션마다 slug 와 상관없이 새로 만들 화면
+//  - 홈(/)에는 최신 쇼핑 글·생활글이 같이 있다 (src/app/page.tsx HOME_LATEST)
 const SECTION_PAGES: Record<PostSection, string[]> = {
   shop: ["/", SECTION_META.shop.path, "/shop/rss.xml"],
-  info: [SECTION_META.info.path],
+  info: ["/", SECTION_META.info.path],
   blog: [SECTION_META.blog.path],
 };
 

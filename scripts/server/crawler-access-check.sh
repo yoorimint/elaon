@@ -34,20 +34,23 @@ ls /etc/fail2ban/filter.d 2>/dev/null | grep -iE "bot|nginx|req|limit" | tr "\n"
 echo "--- 서비스 설정:"; systemctl cat eloan 2>/dev/null | grep -E "^(User|Group|ExecStart|WorkingDirectory|EnvironmentFile|Environment|StandardOutput|StandardError)=" | sed 's/=.*SECRET.*/=(가림)/'
 echo "--- 서비스 출력 기록(journal) 읽기: $(journalctl -u eloan --no-pager -q 2>/dev/null | wc -l)줄 / 가장 오래된 줄 시각: $(journalctl -u eloan --no-pager -q -o short-iso 2>/dev/null | head -1 | cut -d' ' -f1)"
 
-# 앱이 남긴 검색 로봇 방문 줄 (src/lib/crawler-visit.ts — "crawler-visit <검색엔진> <경로> <IP>").
+# 앱이 남긴 검색 로봇 방문 줄 (src/lib/crawler-visit.ts — "crawler-visit <검색엔진> <경로> <IP> [prefetch]").
+# 끝에 prefetch 가 붙은 줄은 페이지를 읽은 것이 아니라 메뉴 링크 미리받기라, 구역·글 주소 집계에서 빼고 건수만 찍는다.
 # 자세한 집계는 관리자 통계 화면 "검색 로봇 방문" 카드(로그인 필요)에 있고, 여기서는 운영자가 로그인 없이 볼 수 있게
 # 진짜 네이버 로봇(IP 역방향 이름이 naver.com)이 읽은 곳만 간단히 찍는다. IP 는 찍지 않는다.
 visits="$(mktemp)"; trap 'rm -f "$visits"' EXIT
 journalctl -u eloan --no-pager -q -o short-iso --since "-14days" 2>/dev/null | awk '
-  { for (i = 2; i <= NF - 3; i++) if ($i == "crawler-visit") { print substr($1, 1, 16), $(i+1), $(i+2), $(i+3); break } }' > "$visits"
+  { for (i = 2; i <= NF - 3; i++) if ($i == "crawler-visit") { print substr($1, 1, 16), $(i+1), $(i+2), $(i+3), ($(i+4) == "prefetch" ? "prefetch" : "page"); break } }' > "$visits"
 echo "--- 검색 로봇 방문 줄 (최근 14일, 사칭 포함): $(wc -l < "$visits")건 / 첫 줄 $(head -1 "$visits" | cut -d" " -f1) / 검색엔진별: $(awk '{ n[$2]++ } END { for (k in n) printf "%s %d  ", k, n[k] }' "$visits")"
 real_ips=""
 for ip in $(awk '$2 == "naver" && $4 != "-" { print $4 }' "$visits" | sort -u | head -80); do
   getent hosts "$ip" 2>/dev/null | awk '{ print $2 }' | grep -qiE '\.naver\.com\.?$' && real_ips="$real_ips $ip"
 done
 naver="$(mktemp)"; trap 'rm -f "$visits" "$naver"' EXIT
-awk -v ips="$real_ips" 'BEGIN { split(ips, a, " "); for (i in a) ok[a[i]] = 1 } $2 == "naver" && ($4 in ok)' "$visits" > "$naver"
-echo "--- 진짜 네이버 로봇: $(wc -l < "$naver")건 (이름만 네이버인 요청 $(( $(awk '$2 == "naver"' "$visits" | wc -l) - $(wc -l < "$naver") ))건 제외)"
+all_naver="$(mktemp)"; trap 'rm -f "$visits" "$naver" "$all_naver"' EXIT
+awk -v ips="$real_ips" 'BEGIN { split(ips, a, " "); for (i in a) ok[a[i]] = 1 } $2 == "naver" && ($4 in ok)' "$visits" > "$all_naver"
+awk '$5 != "prefetch"' "$all_naver" > "$naver"
+echo "--- 진짜 네이버 로봇: 읽은 페이지 $(wc -l < "$naver")건 + 미리받기 $(( $(wc -l < "$all_naver") - $(wc -l < "$naver") ))건 (이름만 네이버인 요청 $(( $(awk '$2 == "naver"' "$visits" | wc -l) - $(wc -l < "$all_naver") ))건 제외)"
 echo "[구역별]"; awk '{ split($3, p, "/"); k = (p[2] == "" ? "/" : "/" p[2]) (p[3] != "" && p[2] ~ /^(shop|info|blog)$/ ? "/<글·쪽>" : ""); n[k]++ } END { for (k in n) print "   " n[k], k }' "$naver" | sort -k1,1nr
 echo "[읽은 글 주소 (서로 다른 것)]"; awk '$3 ~ /^\/(shop|info|blog)\/[^\/]+$/ && $3 !~ /rss\.xml$/ { print "   " $3 }' "$naver" | sort -u | head -40
 echo "[최근 25건]"; tail -n 25 "$naver" | awk '{ print "   " $1, $3 }'

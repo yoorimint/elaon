@@ -160,3 +160,15 @@ export async function fetchPublishedForAdmin(sb: SupabaseClient, section: PostSe
   if (error) throw new Error(error.message);
   return (data ?? []) as SectionAdminRow[];
 }
+
+// 주소모음 페이지 아래 글 링크의 재료: 그 섹션 공개 글 전부(제목·주소만), 발행 순서 — 오래된 글 먼저 (src/lib/post-links.ts)
+// 오류는 던진다 (빈 목록을 캐시하지 않게 — 부르는 쪽이 그 묶음만 숨긴다)
+export const POST_LINK_POOL_MAX = 1000;
+export async function fetchPostLinkPool(sb: SupabaseClient, section: PostSection): Promise<{ slug: string; title: string }[]> {
+  const { data, error } = await whereSection(sb.from("shop_posts").select("slug,title").eq("status", "published"), section)
+    .order("published_at", { ascending: true })
+    .order("slug", { ascending: true })
+    .limit(POST_LINK_POOL_MAX);
+  if (error) throw new Error(`글 링크 목록 조회 실패: ${error.message}`);
+  return (data ?? []) as { slug: string; title: string }[];
+}

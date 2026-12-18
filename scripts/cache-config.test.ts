@@ -12,6 +12,7 @@ import { GONE_PREFIXES, MOVED } from "@/lib/removed-routes.mjs";
 import { LIST_PAGE_SIZE, pageHref, pageRange, pageWindow, parsePageNumber, totalPages } from "@/lib/pagination";
 import { indexNowLine, postPathsToPing } from "@/lib/indexnow";
 import { POST_SECTIONS } from "@/lib/post-section";
+import { pickNeighborPosts, showsRelatedPosts } from "@/lib/shop-posts-public";
 import { revalidateTargets } from "@/lib/shop-revalidate";
 
 const ROOT = join(__dirname, "..");
@@ -79,7 +80,42 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     // ISR 화면에서 noStore()/no-store 를 부르면 Next 14 는 'Page changed from static to dynamic' 오류(500)를 낸다
     const s = read(join(APP, "shop", "[slug]", "page.tsx"));
     assert.ok(!/noStore|no-store/.test(s));
-    assert.match(s, /<ShopDraftPreview slug=/);
+  });
+
+  // 2026-12-18: 없는 글 주소(/info/아무글자)가 200 으로 답해, 검색엔진에 "없는 페이지도 있다고 하는 사이트"로 보였다
+  await test("공개 글이 아닌 주소는 404 로 답하고, 그 404 화면이 초안 미리보기를 불러온다 (쇼핑·생활정보·블로그)", () => {
+    assert.match(read(join(APP, "shop", "[slug]", "page.tsx")), /if \(!post\) notFound\(\);/);
+    assert.match(read(join(ROOT, "src", "components", "SectionPostPage.tsx")), /if \(!post\) notFound\(\);/);
+    for (const s of POST_SECTIONS) {
+      assert.match(read(join(APP, s, "[slug]", "not-found.tsx")), new RegExp(`<PostNotFound section="${s}" />`), s);
+    }
+    const nf = read(join(ROOT, "src", "components", "PostNotFound.tsx"));
+    assert.match(nf, /^"use client";/);
+    assert.match(nf, /<ShopDraftPreview slug=\{slug\} section=\{section\} \/>/);
+  });
+
+  // 2026-12-18: 생활글 본문에 다른 글로 가는 링크가 0개라, 네이버 로봇이 목록까지만 오고 글은 읽지 않았다
+  await test("함께 보면 좋은 글: 생활정보는 발행 순서로 가까운 글 (같은 카테고리 먼저), 자기 섹션 주소로 연결", () => {
+    const row = (slug: string, category: string | null) => ({ slug, title: slug, products: [], category });
+    // 최신순: a(청소) b(요리) c(청소) d(청소) e(요리) f(청소) g(청소)
+    const all = [row("a", "청소"), row("b", "요리"), row("c", "청소"), row("d", "청소"), row("e", "요리"), row("f", "청소"), row("g", "청소")];
+    const pick = (slug: string, category: string | undefined, n = 4) => pickNeighborPosts(all, slug, category, n).map((p) => p.slug);
+    // 같은 카테고리에서 가까운 순 (자기 자신 제외)
+    assert.deepEqual(pick("d", "청소"), ["c", "f", "a", "g"]);
+    // 같은 카테고리가 모자라면 다른 카테고리의 가까운 글로 채운다
+    assert.deepEqual(pick("b", "요리"), ["e", "a", "c", "d"]);
+    // 카테고리가 없으면 그냥 가까운 글
+    assert.deepEqual(pick("d", undefined, 2), ["c", "e"]);
+    // 목록에 없는 글(초안 미리보기)은 최신 글 쪽에서
+    assert.deepEqual(pick("zzz", "요리", 2), ["b", "e"]);
+    // 가장 오래된 글도 링크를 받는다 — 최신 글만 고르던 방식이면 g 는 어디에도 안 나온다
+    const linked = new Set(all.flatMap((p) => pick(p.slug, p.category ?? undefined)));
+    assert.deepEqual([...linked].sort(), all.map((p) => p.slug).sort());
+    assert.deepEqual([showsRelatedPosts("shop"), showsRelatedPosts("info"), showsRelatedPosts("blog")], [true, true, false]);
+    // 화면: 글 화면이 관련 글을 받아 넘기고, 링크는 그 섹션 주소
+    assert.match(read(join(ROOT, "src", "components", "SectionPostPage.tsx")), /listRelatedPosts\(postCategory\(post\), post\.slug, 4, section\)/);
+    assert.match(read(join(ROOT, "src", "components", "ShopPostParts.tsx")), /href=\{sectionPostPath\(section, r\.slug\)\}/);
+    assert.match(read(join(ROOT, "src", "components", "ShopManualArticle.tsx")), /<RelatedPosts related=\{related\} section=\{section\} \/>/);
   });
 
   await test("스크립트 화면 갱신 요청: 서명 헤더로 보내고, 실패해도 던지지 않고 한 줄로 알린다", async () => {
@@ -179,7 +215,8 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     });
     // 블로그 글이 바뀌어도 쇼핑·생활정보 화면은 그대로, 쇼핑 글이 바뀌어도 블로그 글 화면은 그대로 (블로그는 쇼핑 글 바가 없음)
     assert.ok(!revalidateTargets("shop", []).routes.some((r) => r.startsWith("/blog")));
-    assert.deepEqual(revalidateTargets("info", ["x"]), { paths: ["/info", "/info/x", "/rss.xml", "/sitemap.xml"], routes: ["/info/page/[n]"] });
+    // 생활글이 바뀌면 생활글 화면 전체를 다시 만든다 (함께 보면 좋은 글이 이웃 글을 고르므로)
+    assert.deepEqual(revalidateTargets("info", ["x"]), { paths: ["/info", "/info/x", "/rss.xml", "/sitemap.xml"], routes: ["/info/[slug]", "/info/page/[n]"] });
     assert.deepEqual(revalidateTargets("shop", ["x"]).paths, ["/", "/shop", "/shop/rss.xml", "/shop/x", "/rss.xml", "/sitemap.xml"]);
     // 관리자 버튼·스크립트의 화면 갱신 요청도 블로그 섹션을 받는다 (모르는 값은 쇼핑)
     assert.match(read(join(APP, "api", "shop", "revalidate", "route.ts")), /revalidateSection\(parsePostSection\(body\.section\) \?\? "shop", slugs\)/);

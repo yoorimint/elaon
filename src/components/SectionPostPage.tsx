@@ -3,7 +3,9 @@
 // 라우트 파일(src/app/<섹션>/[slug]/page.tsx)은 캐시 설정(revalidate·generateStaticParams)과 섹션 이름만 정하고 여기를 부른다.
 //  - 본문: 쇼핑 노션 글과 같은 ShopManualArticle (머리 경로·고지 문구 규칙은 섹션마다 — 그 파일 LOOK)
 //  - 다른 섹션 글의 slug 로 열면 404 (테이블을 같이 써서 slug 가 같은 공간 — src/lib/post-section.ts)
-//  - 초안·없는 글: 쇼핑 글과 같은 방식 (브라우저가 초안을 불러오고, 없으면 "찾을 수 없음" — 목록·사이트맵에 없고 noindex)
+//  - 초안·없는 글: 쇼핑 글과 같은 방식 — 응답은 404 이고(검색엔진에는 없는 페이지), 화면은 그 404 화면(PostNotFound)이
+//    브라우저에서 초안을 불러와 보여 준다. 없으면 "찾을 수 없음"
+//  - 함께 보면 좋은 글: 섹션별 규칙(src/lib/shop-posts-public.ts RELATED_MODE) — 생활정보는 발행 순서로 가까운 글
 //  - 글 안 쿠팡 배너(첫 문단 아래·중간·끝): showsInlineBanners(섹션) — 생활정보·블로그 전부 (src/lib/ads-config.ts)
 //    생활정보 글(showsContextCard)은 표 post_product_cards 에 카드가 있으면 첫 문단 아래 자리가 그 카드 (src/lib/post-cards-server.ts).
 //    카드가 없거나 표 읽기가 안 되면 그 자리는 다이나믹 배너 그대로. 가운데·끝은 언제나 배너
@@ -17,11 +19,10 @@ import { JsonLd, articleLd, breadcrumbLd } from "@/components/JsonLd";
 import { InfoShopGuideBar } from "@/components/InfoShopGuideBar";
 import { ShopManualArticle } from "@/components/ShopManualArticle";
 import { ShopViewTracker } from "@/components/ShopViewTracker";
-import { ShopDraftPreview } from "@/app/shop/[slug]/ShopDraftPreview";
 import { INFO_GUIDE_BAR_ENABLED, showsContextCard, showsInlineBanners } from "@/lib/ads-config";
 import { loadPostCard } from "@/lib/post-cards-server";
 import { SECTION_META, sectionPostPath, type TaggedSection } from "@/lib/post-section";
-import { findShopGuideForInfo, lookupPublishedPost } from "@/lib/shop-posts-server";
+import { findShopGuideForInfo, listRelatedPosts, lookupPublishedPost } from "@/lib/shop-posts-server";
 import { postCategory, postDescription, postImages } from "@/lib/shop-manual";
 import { isManualPost } from "@/lib/shop-post-types";
 
@@ -68,7 +69,8 @@ export async function sectionPostMetadata(slug: string, section: TaggedSection):
 
 export default async function SectionPostPage({ slug, section }: { slug: string; section: TaggedSection }) {
   const post = await loadSectionPost(slug, section);
-  if (!post) return <ShopDraftPreview slug={slug} section={section} />;
+  // 공개 글이 아니면 404 — 화면은 src/app/<섹션>/[slug]/not-found.tsx (초안 미리보기)
+  if (!post) notFound();
 
   const url = `${SITE}${sectionPostPath(section, post.slug)}`;
   const look = POST_PAGE[section];
@@ -76,6 +78,7 @@ export default async function SectionPostPage({ slug, section }: { slug: string;
   const guide = look.shopGuide ? await findShopGuideForInfo(postCategory(post), post.slug) : null;
   // 글 맞춤 상품 카드는 카드를 넣는 섹션(생활정보)만 읽는다
   const topCard = showsContextCard(section) ? await loadPostCard(post.slug, section) : null;
+  const related = await listRelatedPosts(postCategory(post), post.slug, 4, section);
   return (
     <main>
       <JsonLd
@@ -96,7 +99,7 @@ export default async function SectionPostPage({ slug, section }: { slug: string;
           ...(post.content.category ? { keywords: [post.content.category] } : {}),
         })}
       />
-      <ShopManualArticle post={post} inlineBanners={showsInlineBanners(section)} topCard={topCard} />
+      <ShopManualArticle post={post} inlineBanners={showsInlineBanners(section)} topCard={topCard} related={related} />
       {/* 조회수: 공개 글에서만 (초안 미리보기는 안 셈) — 쇼핑 글과 같은 기록기·같은 RPC (slug 로 셈, src/lib/shop-views.ts) */}
       <ShopViewTracker slug={post.slug} />
       <InfoShopGuideBar guide={guide} />

@@ -7,7 +7,6 @@ import { bottomBarProduct, postCategory, postDescription, postImages } from "@/l
 import { isManualPost } from "@/lib/shop-post-types";
 import { ShopViewTracker } from "@/components/ShopViewTracker";
 import { ShopProductBottomBar } from "@/components/ShopProductBottomBar";
-import { ShopDraftPreview } from "./ShopDraftPreview";
 
 // 공개 글은 첫 방문 때 만들어 하루 캐시 (ISR). 발행·수정·내림·삭제 때는 revalidateSection()
 // (/api/shop/revalidate, 노션 동기화, 자동글·정리 스크립트)이 그 글 화면을 바로 새로 만든다.
@@ -54,11 +53,9 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
 export default async function ShopPostPage({ params }: { params: { slug: string } }) {
   const post = await loadShopPost(params.slug);
-  if (!post) {
-    // 초안·없는 글: 서버 HTML 은 모두 같은 뼈대(캐시됨)이고, 내용은 브라우저가 그때그때 불러온다.
-    // 그래서 사진 등록 직후 새로고침해도 바로 보인다 (주소를 아는 사람만 · 목록·사이트맵에 없고 noindex).
-    return <ShopDraftPreview slug={params.slug} />;
-  }
+  // 초안·없는 글: 응답은 404 (검색엔진에는 없는 페이지 — 2026-12-18 전에는 200 이라 아무 주소나 "있는 페이지"로 답했다).
+  // 화면은 not-found.tsx 가 브라우저에서 초안을 그때그때 불러와 보여 준다 (사진 등록 직후 새로고침해도 바로 보임).
+  if (!post) notFound();
 
   return (
     <main>

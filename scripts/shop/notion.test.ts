@@ -2385,7 +2385,8 @@ async function main() {
     // 관련 글: 같은 카테고리(가전)라도 다른 섹션 글은 안 나옴
     assert.deepEqual((await fetchRelatedPosts(sb, "가전", "shop-new")).map((p) => p.slug), ["shop-old"]);
     assert.deepEqual((await fetchRelatedPosts(sb, "가전", "info-b", 4, "info")).map((p) => p.slug), ["info-a", "info-oldkey"]);
-    assert.deepEqual((await fetchRelatedPosts(sb, "가전", "blog-oldkey", 4, "blog")).map((p) => p.slug), ["blog-a"]);
+    // 블로그는 "함께 보면 좋은 글"을 안 보여 준다 → 조회도 안 한다 (섹션별 규칙: shop-posts-public.ts RELATED_MODE)
+    assert.deepEqual(await fetchRelatedPosts(sb, "가전", "blog-oldkey", 4, "blog"), []);
     assert.equal(await fetchShopGuideForInfo(sb, "가전", "info-a").then((g) => g?.slug), "shop-new"); // 같은 카테고리 블로그 글(더 최신)은 안 고름
     // 글 한 건은 섹션 상관없이 읽고, 화면이 inSection 으로 다른 섹션이면 404
     const one = await fetchPublishedBySlug(sb, "info-a");

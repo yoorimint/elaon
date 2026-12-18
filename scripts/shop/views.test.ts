@@ -180,14 +180,14 @@ test("생활정보·블로그: 공개 글 화면에 조회수 기록기가 있�
     assert.match(src("src", "app", s, "[slug]", "page.tsx"), new RegExp(`<SectionPostPage slug=\\{params\\.slug\\} section="${s}" />`), `${s}/[slug]`);
   }
   for (const [path, previewMarker] of [
-    [["src", "components", "SectionPostPage.tsx"], "<ShopDraftPreview slug={slug} section={section} />"],
-    [["src", "app", "shop", "[slug]", "page.tsx"], "<ShopDraftPreview slug={params.slug} />"],
+    [["src", "components", "SectionPostPage.tsx"], "if (!post) notFound();"],
+    [["src", "app", "shop", "[slug]", "page.tsx"], "if (!post) notFound();"],
   ] as const) {
     const page = src(...path);
     const draftAt = page.indexOf(previewMarker);
     const trackerAt = page.indexOf("<ShopViewTracker slug={post.slug} />");
     assert.ok(draftAt > 0, `${path.join("/")}: 초안 미리보기 분기`);
-    // 초안·없는 글이면 미리보기를 먼저 return 하고, 기록기는 그 뒤(공개 글 화면)에만 있다
+    // 초안·없는 글이면 404(그 화면이 초안 미리보기)로 먼저 빠지고, 기록기는 그 뒤(공개 글 화면)에만 있다
     assert.ok(trackerAt > draftAt, `${path.join("/")}: 공개 글 화면에 기록기`);
     assert.equal(page.split("<ShopViewTracker").length - 1, 1, `${path.join("/")}: 기록기는 한 곳만`);
   }

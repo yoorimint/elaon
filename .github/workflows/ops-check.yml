@@ -306,6 +306,34 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/card-model-compare.ts
 
+      # 네이버 웹문서 색인 확인 — 커밋 메시지에 '네이버색인'. 생활정보 글 제목으로 네이버 검색 API(webkr) 조회 (scripts/ops/naver-index-check.ts)
+      - name: 네이버 웹문서 색인 확인
+        if: contains(github.event.head_commit.message, '네이버색인')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts
+
+      # 같은 키워드: 서버 nginx 접속 기록에서 검색 로봇이 생활정보 글을 가져간 횟수·응답 코드 (IP·주소 목록은 안 찍음)
+      - name: 검색 로봇 방문 기록 (nginx)
+        if: contains(github.event.head_commit.message, '네이버색인')
+        env:
+          IWINV_SSH_KEY: ${{ secrets.IWINV_SSH_KEY }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" '
+            L=$(ls /var/log/nginx/access.log* 2>/dev/null)
+            [ -n "$L" ] || { echo "nginx 접속 기록 없음"; exit 0; }
+            for f in $L; do [ -r "$f" ] || echo "읽기 권한 없음: $f"; done
+            all() { zcat -f $L 2>/dev/null; }
+            echo "기록 기간: $(all | awk "{print substr(\$4,2,11)}" | sort -t/ -k3,3 -k2,2M -k1,1n | sed -n "1p;\$p" | tr "\n" " ")"
+            for bot in Yeti Googlebot Daumoa bingbot; do
+              echo "--- $bot: 전체 $(all | grep -c "$bot")회 / 생활정보 글 $(all | grep "$bot" | grep -c "GET /info/")회 / 응답코드 $(all | grep "$bot" | awk "{print \$9}" | sort | uniq -c | sort -rn | head -4 | tr -s " " | tr "\n" ",")"
+            done
+            for s in 20261117-32e28e 20261117-de00e8; do
+              echo "--- /info/$s: Yeti $(all | grep Yeti | grep -c "/info/$s") / Googlebot $(all | grep Googlebot | grep -c "/info/$s") / 마지막 Yeti $(all | grep Yeti | grep "/info/$s" | awk "{print substr(\$4,2)}" | tail -1)"
+            done
+          '
+
       # 파트너스 링크 추적 코드 점검 (글 맞춤 상품 카드 작업과 같은 검사) — 커밋 메시지에 '링크점검'. 딥링크 1회, 저장 안 함 (scripts/ops/deeplink-tag-check.ts)
       - name: 파트너스 링크 추적 코드 점검
         if: contains(github.event.head_commit.message, '링크점검')

@@ -31,6 +31,9 @@ async function main() {
   const secrets = await loadSecrets();
 
   // 1) 섹션별 제목 검색
+  // 그 글 주소 자체가 결과에 있는지 (12/18: eloan.kr 이면 무엇이든 세다가, 주소모음 옆 "최신 글" 목록에 제목이 있는
+  // 다른 페이지를 그 글로 잘못 센 적이 있다)
+  const isPost = (link: string, section: PostSection, slug: string) => link.includes(`${SITE_HOST}/${section}/${slug}`);
   for (const section of SECTIONS) {
     const { data, error } = await whereSection(sb.from("shop_posts").select("slug,title,published_at").eq("status", "published"), section)
       .order("published_at", { ascending: true })
@@ -43,12 +46,12 @@ async function main() {
     const missing: string[] = [];
     for (const p of posts) {
       const line = `${p.published_at.slice(0, 10)} | ${p.title}`;
-      const rank = (await search(secrets, "webkr", p.title)).findIndex((i) => i.link.includes(SITE_HOST));
+      const rank = (await search(secrets, "webkr", p.title)).findIndex((i) => isPost(i.link, section, p.slug));
       if (rank >= 0) {
         ranked.push(`   ✅ ${rank + 1}위 | ${line}`);
         continue;
       }
-      const withBrand = (await search(secrets, "webkr", `${p.title} eloan`)).some((i) => i.link.includes(SITE_HOST));
+      const withBrand = (await search(secrets, "webkr", `${p.title} eloan`)).some((i) => isPost(i.link, section, p.slug));
       (withBrand ? indexedOnly : missing).push(`   ${withBrand ? "🔸" : "❌"} ${line}`);
     }
     console.log(

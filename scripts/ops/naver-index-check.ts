@@ -46,7 +46,10 @@ async function main() {
     const missing: string[] = [];
     for (const p of posts) {
       const line = `${p.published_at.slice(0, 10)} | ${p.title}`;
-      const rank = (await search(secrets, "webkr", p.title)).findIndex((i) => isPost(i.link, section, p.slug));
+      const items = await search(secrets, "webkr", p.title);
+      const rank = items.findIndex((i) => isPost(i.link, section, p.slug));
+      // 처음 몇 편은 위 3개 결과 주소도 — 같은 글이 다른 곳(노션 공개 페이지 등)에 먼저 올라가 있는지 보려고
+      if (rank < 0 && missing.length < 3) console.log(`   (${p.title.slice(0, 20)}… 위 3개: ${items.slice(0, 3).map((i) => new URL(i.link).host).join(", ")})`);
       if (rank >= 0) {
         ranked.push(`   ✅ ${rank + 1}위 | ${line}`);
         continue;

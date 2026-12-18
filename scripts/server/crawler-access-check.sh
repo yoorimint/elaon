@@ -57,6 +57,7 @@ awk '{ split($3, p, "/"); s = "/" p[2]; n[$2" "s]++ } END { for (k in n) print k
 
 # 사칭 가려내기: IP 를 거꾸로 찾은 이름이 그 검색엔진 것인지 (IP 는 찍지 않고 개수만). IP 종류가 많으면 앞 80개만 확인
 echo "[진짜 로봇인지 — IP 역방향 이름 확인]"
+naver_real_ips=""
 for bot in naver google bing daum; do
   case "$bot" in naver) own='\.naver\.com\.?$' ;; google) own='\.(googlebot|google)\.com\.?$' ;; bing) own='\.search\.msn\.com\.?$' ;; daum) own='\.(daum|kakao)\.(net|com)\.?$' ;; esac
   total=$(awk -v b="$bot" '$2 == b' "$visits" | wc -l)
@@ -69,9 +70,13 @@ for bot in naver google bing daum; do
   done
   real=$(awk -v b="$bot" -v ips="$real_ips" 'BEGIN { split(ips, a, " "); for (i in a) ok[a[i]] = 1 } $2 == b && ($4 in ok)' "$visits" | wc -l)
   echo "   $bot: 전체 ${total}건 중 진짜로 확인 ${real}건 (IP ${checked}종 확인, IP 없는 줄 ${noip}건)"
+  [ "$bot" = naver ] && naver_real_ips="$real_ips"
 done
 
-echo "[네이버 로봇 최근 방문 20건 (한국시간, 경로만)]"
-awk '$2 == "naver" { print "   " $1, $5, $3 }' "$visits" | tail -n 20
-echo "[네이버 로봇이 읽은 쇼핑·생활글·블로그 글 수 (서로 다른 주소)]"
-awk '$2 == "naver" && $3 ~ /^\/(shop|info|blog)\/[^\/]+$/ { split($3, p, "/"); u[$3] = p[2] } END { for (k in u) n[u[k]]++; for (s in n) print "   /" s ": " n[s] "편"; if (length(u) == 0) print "   (없음)" }' "$visits"
+# 아래 두 목록은 진짜로 확인된 네이버 로봇만 (이름만 흉내 낸 요청은 뺀다 — 색인 원인을 가리는 근거라서)
+real_naver="$(mktemp)"; trap 'rm -f "$visits" "$real_naver"' EXIT
+awk -v ips="${naver_real_ips:-}" 'BEGIN { split(ips, a, " "); for (i in a) ok[a[i]] = 1 } $2 == "naver" && ($4 in ok)' "$visits" > "$real_naver"
+echo "[진짜 네이버 로봇 최근 방문 20건 (한국시간, 경로만)]"
+if [ -s "$real_naver" ]; then awk '{ print "   " $1, $5, $3 }' "$real_naver" | tail -n 20; else echo "   (없음)"; fi
+echo "[진짜 네이버 로봇이 읽은 쇼핑·생활글·블로그 글 수 (서로 다른 주소)]"
+awk '$3 ~ /^\/(shop|info|blog)\/[^\/]+$/ { split($3, p, "/"); u[$3] = p[2]; c++ } END { for (k in u) n[u[k]]++; for (s in n) print "   /" s ": " n[s] "편"; if (!c) print "   (없음)" }' "$real_naver"

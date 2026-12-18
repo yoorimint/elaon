@@ -152,6 +152,10 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
       assert.ok(revalidateTargets(s, []).paths.includes("/"), `${s} 발행 때 홈 갱신`);
     }
     assert.match(home, /href=\{sectionPostPath\(g\.section, p\.slug\)\}/);
+    // 카테고리 칸 맨 앞에 글 섹션 카드(쇼핑정보·생활정보) — 글 수는 손으로 적지 않고 DB 에서 센다
+    assert.match(home, /cardTitle: "쇼핑정보"/);
+    assert.match(home, /cardTitle: "생활정보"/);
+    assert.match(home, /listPostLinkPool\(g\.section\)\.then\(\(all\) => all\.length/);
   });
 
   // 2026-12-18: 네이버 로봇은 주소모음만 돌고 쇼핑·생활글은 한 편도 읽지 않았다 — 주소모음에서 글로 가는 링크가 쇼핑 분류

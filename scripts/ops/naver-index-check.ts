@@ -44,6 +44,14 @@ async function main() {
     const hit = items.some((i) => new URL(i.link).host.endsWith(SITE_HOST) && new URL(i.link).pathname.replace(/\/$/, "") === path);
     console.log(`   ${hit ? "✅ 있음" : "❌ 없음"} ${path}`);
   }
+  // --paths=/a,/b : 그 페이지 제목(실제 화면의 <title>)으로 검색해 그 주소가 있는지 — 새로 만든 주소모음 등 비교용
+  const extra = process.argv.find((a) => a.startsWith("--paths="))?.slice("--paths=".length).split(",").filter(Boolean) ?? [];
+  for (const path of extra) {
+    const html = await (await fetch(`https://www.${SITE_HOST}${path}`)).text();
+    const title = /<title>([^<]*)<\/title>/.exec(html)?.[1]?.replace(/&amp;/g, "&") ?? path;
+    const hit = (await search(secrets, "webkr", title)).some((i) => i.link.includes(`${SITE_HOST}${path}`));
+    console.log(`   ${hit ? "✅ 있음" : "❌ 없음"} ${path} (${title.slice(0, 30)})`);
+  }
   if (process.argv.includes("--lists-only")) return;
 
   // 1) 섹션별 제목 검색

@@ -320,7 +320,10 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts --lists-only
+        # 요청 파일 마지막 "네이버목록 주소: /a,/b" 줄의 주소도 같이 본다
+        run: |
+          PATHS=$(grep -o '네이버목록 주소: [^ ]*' .github/ops-check-request | tail -1 | cut -d' ' -f3)
+          npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts --lists-only "--paths=$PATHS"
 
       # 공개 글 전부 IndexNow 로 다시 알리기 — 커밋 메시지에 '글알림'. 빠졌던 글 몰아서 한 번 (scripts/ops/posts-indexnow.ts)
       - name: 공개 글 검색엔진 알림 (IndexNow)

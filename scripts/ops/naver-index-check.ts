@@ -44,6 +44,7 @@ async function main() {
     const ranked: string[] = [];
     const indexedOnly: string[] = [];
     const missing: string[] = [];
+    const blogOnly: string[] = [];
     for (const p of posts) {
       const line = `${p.published_at.slice(0, 10)} | ${p.title}`;
       const items = await search(secrets, "webkr", p.title);
@@ -55,12 +56,15 @@ async function main() {
         continue;
       }
       const withBrand = (await search(secrets, "webkr", `${p.title} eloan`)).some((i) => isPost(i.link, section, p.slug));
-      (withBrand ? indexedOnly : missing).push(`   ${withBrand ? "🔸" : "❌"} ${line}`);
+      // 웹문서가 아니라 블로그 칸(외부 블로그 포함)으로 분류됐을 수도 있어 블로그 검색도 본다 (BlogPosting 구조화 데이터)
+      const inBlog = !withBrand && (await search(secrets, "blog", p.title)).some((i) => isPost(i.link, section, p.slug));
+      if (inBlog) blogOnly.push(`   📝 블로그 칸 | ${line}`);
+      else (withBrand ? indexedOnly : missing).push(`   ${withBrand ? "🔸" : "❌"} ${line}`);
     }
     console.log(
-      `[${section}] ${posts.length}편: 제목 검색 100위 안 ${ranked.length} · 색인은 됐지만 100위 밖 ${indexedOnly.length} · 색인 안 됨 ${missing.length}`,
+      `[${section}] ${posts.length}편: 제목 검색 100위 안 ${ranked.length} · 색인은 됐지만 100위 밖 ${indexedOnly.length} · 블로그 칸에만 ${blogOnly.length} · 색인 안 됨 ${missing.length}`,
     );
-    [...ranked, ...indexedOnly].slice(0, 15).forEach((h) => console.log(h));
+    [...ranked, ...indexedOnly, ...blogOnly].slice(0, 15).forEach((h) => console.log(h));
     missing.slice(0, 5).forEach((h) => console.log(h));
   }
 

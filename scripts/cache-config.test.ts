@@ -123,7 +123,7 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     const matcher = [...mw.matchAll(/"(\/[^"]*):path\*"/g)].map((m) => m[1].replace(/\/$/, ""));
     assert.deepEqual(matcher, [...GONE_PREFIXES]);
     assert.match(mw, /status: 410/);
-    // 미들웨어는 matcher 경로에서만 돈다 — matcher 가 없으면 모든 요청에 실행돼 서버 비용이 다시 든다
+    // matcher 는 꼭 둔다 — 없으면 빌드 파일·API·그림 요청에도 실행된다 (페이지용 matcher 는 scripts/ops/crawler-visit.test.ts 가 검사)
     assert.match(mw, /export const config = \{\s*matcher:/);
   });
 

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { PICK_CATEGORIES, getHub, totalPickCount } from "@/lib/picks";
 import { COMPARISONS, getComparison } from "@/lib/comparisons";
 import { CHECKLISTS } from "@/lib/checklists";
-import { listPublishedPosts } from "@/lib/shop-posts-server";
+import { listPostLinkPool, listPublishedPosts } from "@/lib/shop-posts-server";
 import { SECTION_META, sectionPostPath, type PostSection } from "@/lib/post-section";
 import { SajudayAd } from "@/components/SajudayAd";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -59,17 +59,38 @@ function popularLinks() {
 }
 
 // 홈에 보이는 최신 글 묶음 (섹션·제목 — 순서대로). 글이 발행되면 revalidateSection() 이 홈도 새로 만든다 (src/lib/shop-revalidate.ts)
-const HOME_LATEST: readonly { section: PostSection; heading: string }[] = [
-  { section: "shop", heading: "최신 쇼핑 글" },
-  { section: "info", heading: "최신 생활정보" },
+// emoji·cardTitle = 카테고리 칸 맨 앞의 글 카드 (사장님 12/18: 주소모음 카테고리처럼 눌러 들어가게)
+const HOME_LATEST: readonly { section: PostSection; heading: string; emoji: string; cardTitle: string }[] = [
+  { section: "shop", heading: "최신 쇼핑 글", emoji: "🛍️", cardTitle: "쇼핑정보" },
+  { section: "info", heading: "최신 생활정보", emoji: "📌", cardTitle: "생활정보" },
 ];
 const HOME_LATEST_COUNT = 6;
+
+type HomeCard = { href: string; emoji: string; title: string; sub: string };
+
+// 카테고리 칸의 카드: 글 섹션(쇼핑정보·생활정보) → 주소모음 분류 → 비교·체크리스트. 개수는 모두 데이터에서 센다.
+// 글 수를 못 읽으면(DB 오류) 개수 줄만 비운다 — 카드는 그대로 보인다
+async function homeCards(): Promise<HomeCard[]> {
+  const posts = await Promise.all(
+    HOME_LATEST.map(async (g) => {
+      const count = await listPostLinkPool(g.section).then((all) => all.length, () => 0);
+      return { href: SECTION_META[g.section].path, emoji: g.emoji, title: g.cardTitle, sub: count > 0 ? `${count}편` : "" };
+    }),
+  );
+  return [
+    ...posts,
+    ...PICK_CATEGORIES.map((cat) => ({ href: `/picks/${cat.slug}`, emoji: cat.emoji, title: cat.shortTitle, sub: `${cat.groups.reduce((n, g) => n + g.items.length, 0)}곳` })),
+    { href: "/picks/vs", emoji: "🆚", title: "서비스 비교", sub: `${COMPARISONS.length}개` },
+    { href: "/picks/checklist", emoji: "✅", title: "체크리스트", sub: `${CHECKLISTS.length}개` },
+  ];
+}
 
 export default async function HomePage() {
   const latest = await Promise.all(
     HOME_LATEST.map(async (g) => ({ ...g, posts: await listPublishedPosts(HOME_LATEST_COUNT, g.section).catch(() => []) })),
   );
   const popular = popularLinks();
+  const cards = await homeCards();
 
   return (
     <main className="mx-auto max-w-4xl px-5 py-8 sm:py-12">
@@ -105,47 +126,20 @@ export default async function HomePage() {
       <section className="mb-10">
         <h2 className="text-lg sm:text-xl font-bold">카테고리</h2>
         <ul className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {PICK_CATEGORIES.map((cat) => {
-            const count = cat.groups.reduce((s, g) => s + g.items.length, 0);
-            return (
-              <li key={cat.slug}>
-                <Link
-                  href={`/picks/${cat.slug}`}
-                  className="flex h-full items-center gap-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 px-3 py-3 hover:border-brand hover:bg-brand/5 transition"
-                >
-                  <span className="text-2xl shrink-0">{cat.emoji}</span>
-                  <span className="min-w-0">
-                    <span className="block font-semibold text-[15px] leading-snug">{cat.shortTitle}</span>
-                    <span className="block text-xs text-neutral-500">{count}곳</span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-          <li>
-            <Link
-              href="/picks/vs"
-              className="flex h-full items-center gap-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 px-3 py-3 hover:border-brand hover:bg-brand/5 transition"
-            >
-              <span className="text-2xl shrink-0">🆚</span>
-              <span className="min-w-0">
-                <span className="block font-semibold text-[15px] leading-snug">서비스 비교</span>
-                <span className="block text-xs text-neutral-500">{COMPARISONS.length}개</span>
-              </span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/picks/checklist"
-              className="flex h-full items-center gap-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 px-3 py-3 hover:border-brand hover:bg-brand/5 transition"
-            >
-              <span className="text-2xl shrink-0">✅</span>
-              <span className="min-w-0">
-                <span className="block font-semibold text-[15px] leading-snug">체크리스트</span>
-                <span className="block text-xs text-neutral-500">{CHECKLISTS.length}개</span>
-              </span>
-            </Link>
-          </li>
+          {cards.map((c) => (
+            <li key={c.href}>
+              <Link
+                href={c.href}
+                className="flex h-full items-center gap-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 px-3 py-3 hover:border-brand hover:bg-brand/5 transition"
+              >
+                <span className="text-2xl shrink-0">{c.emoji}</span>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-[15px] leading-snug">{c.title}</span>
+                  {c.sub && <span className="block text-xs text-neutral-500">{c.sub}</span>}
+                </span>
+              </Link>
+            </li>
+          ))}
         </ul>
       </section>
 

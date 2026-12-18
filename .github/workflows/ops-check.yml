@@ -322,6 +322,20 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/posts-indexnow.ts
 
+      # 서버에서 검색엔진 알림 주소로 나가지는지 (글 알림은 서버 안 노션 동기화가 보낸다) — 커밋 메시지에 '알림연결'.
+      # 알림은 보내지 않고 연결만 본다: 응답 코드(400·405 등이라도 숫자가 오면 연결은 됨), 000 이면 연결 실패
+      - name: 서버 → 검색엔진 알림 연결
+        if: contains(github.event.head_commit.message, '알림연결')
+        env:
+          IWINV_SSH_KEY: ${{ secrets.IWINV_SSH_KEY }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" '
+            for u in https://searchadvisor.naver.com/indexnow https://api.indexnow.org/IndexNow; do
+              echo "$u → $(curl -s -m 20 -o /dev/null -w "%{http_code} %{time_total}s" "$u" || echo 실패)"
+            done
+            echo "--- 노션 예약 최근 기록 (알림 결과가 붙는지):"; tail -n 4 /srv/eloan/notion-cron.log 2>/dev/null
+          '
+
       # 파트너스 링크 추적 코드 점검 (글 맞춤 상품 카드 작업과 같은 검사) — 커밋 메시지에 '링크점검'. 딥링크 1회, 저장 안 함 (scripts/ops/deeplink-tag-check.ts)
       - name: 파트너스 링크 추적 코드 점검
         if: contains(github.event.head_commit.message, '링크점검')

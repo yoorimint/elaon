@@ -1,6 +1,6 @@
 name: ops check
 
-# 운영 점검 (읽기만 함): 작업 브랜치(ccr-*)에서 .github/ops-check-request 를 바꿔 push 하면 1회 실행.
+# 운영 점검 (읽기만 함): 작업 브랜치(ccr-*·claude/*)에서 .github/ops-check-request 를 바꿔 push 하면 1회 실행.
 # 사장님께 서버 명령을 시키지 않고 운영자(Claude)가 직접 확인하려고 만든 것 (2026-11-16 iwinv 이전 후).
 #  1) 바깥에서: 주요 페이지 응답 코드, 실제 HTTPS 인증서 만료일 (GitHub 서버에서 보므로 중계 없이 진짜 인증서)
 #  2) 서버 안(배포 계정 eloan, 읽기 전용 명령만): 서비스 상태·메모리·디스크·재부팅 필요 여부
@@ -10,7 +10,7 @@ name: ops check
 # 저장소가 공개라 로그도 공개 — 비밀값·방문자 IP 는 찍지 않는다.
 on:
   push:
-    branches: ["ccr-*"]
+    branches: ["ccr-*", "claude/**"]
     paths: [".github/ops-check-request"]
   workflow_dispatch:
 
@@ -313,6 +313,14 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts
+
+      # 검색 로봇(네이버 Yeti 등)이 서버까지 오는지 — 커밋 메시지에 '로봇접속'. 읽기만 한다.
+      # 12/18: 네이버가 11월 서버 이전 뒤 새 페이지를 색인하지 않아, 접속 기록을 읽을 길과 로봇을 막는 설정이 있는지 확인.
+      # 로그가 공개라 방문자 IP·주소는 찍지 않고 개수만 찍는다.
+      - name: 검색 로봇 접속 확인
+        if: contains(github.event.head_commit.message, '로봇접속')
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' < scripts/server/crawler-access-check.sh
 
       # 공개 글 전부 IndexNow 로 다시 알리기 — 커밋 메시지에 '글알림'. 빠졌던 글 몰아서 한 번 (scripts/ops/posts-indexnow.ts)
       - name: 공개 글 검색엔진 알림 (IndexNow)

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, Info } from "lucide-react";
 import { DEFAULT_POST_DISCLOSURE, type RelatedPost, type ShopPost, type ShopPostInputProduct } from "@/lib/shop-post-types";
 import { splitParagraphs } from "@/lib/paragraphs";
+import { sectionPostPath, type PostSection } from "@/lib/post-section";
 
 export function formatDate(iso: string | null) {
   if (!iso) return "";
@@ -107,7 +108,8 @@ export function PostHeader({
   );
 }
 
-export function RelatedPosts({ related }: { related: RelatedPost[] }) {
+// 관련 글은 같은 섹션 글이라 주소도 그 섹션으로 (고르는 법: src/lib/shop-posts-public.ts RELATED_MODE)
+export function RelatedPosts({ related, section = "shop" }: { related: RelatedPost[]; section?: PostSection }) {
   if (!related.length) return null;
   return (
     <section className="mt-12">
@@ -116,16 +118,16 @@ export function RelatedPosts({ related }: { related: RelatedPost[] }) {
         {related.map((r) => (
           <li key={r.slug}>
             <Link
-              href={`/shop/${r.slug}`}
+              href={sectionPostPath(section, r.slug)}
               className="group flex h-full items-start justify-between gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 hover:border-neutral-400 dark:hover:border-neutral-600"
             >
               <span>
                 <span className="block text-[15px] font-semibold leading-snug text-neutral-900 dark:text-white group-hover:underline">
                   {r.title}
                 </span>
-                <span className="mt-1 block text-[13px] text-neutral-500">
-                  {r.products.map((p) => p.name).join(" · ")}
-                </span>
+                {r.products.length > 0 && (
+                  <span className="mt-1 block text-[13px] text-neutral-500">{r.products.map((p) => p.name).join(" · ")}</span>
+                )}
               </span>
               <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" />
             </Link>

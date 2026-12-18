@@ -8,7 +8,7 @@
 # pg_cron 이 다시 닿아도(정각) 이 실행(2분)과 겹치지 않고, 같은 시 발행 편수는 사이트가 한 번만 센다.
 #
 # 비밀값: 배포가 .env 에 NOTION_CRON_SECRET(= shop_secrets 의 값)을 적어 둔다. 명령줄에 안 보이게 curl 설정으로 넘긴다.
-# 기록: 시각·응답코드·걸린 시간만 notion-cron.log 에 (최근 500줄). 운영 점검(ops-check)이 끝부분을 보여 준다.
+# 기록: 시각·응답코드·걸린 시간 + 검색엔진 알림 결과(IndexNow, 있을 때만)를 notion-cron.log 에 (최근 500줄). 운영 점검(ops-check)이 끝부분을 보여 준다.
 #       서버 송신 누적 바이트를 traffic.log 에 (최근 9일, 아래 record_traffic) — 관리자 화면 사용량 카드가 읽는다.
 set -u
 
@@ -51,10 +51,14 @@ if [ -z "$secret" ]; then
 fi
 
 # 동기화는 30~40초 걸린다 (노션 조회·사진 복사). 넉넉히 3분까지 기다린다
+# 응답의 검색엔진 알림 결과("indexnow":"info 2개 → 네이버 200 · …")만 기록에 붙인다 — jq·python 없이
+body="$(mktemp)"
 result="$(printf 'header = "x-notion-cron-secret: %s"\n' "$secret" | curl -s -m 180 -K - \
-  -o /dev/null -w '%{http_code} %{time_total}s' \
+  -o "$body" -w '%{http_code} %{time_total}s' \
   -X POST "$URL" -H 'content-type: application/json' -d '{}')" || true
-echo "$now ${result:-응답 없음}" >> "$LOG"
+ping="$(grep -o '"indexnow":"[^"]*"' "$body" 2>/dev/null | head -n 1 | cut -d'"' -f4)"
+rm -f "$body"
+echo "$now ${result:-응답 없음}${ping:+ 알림: $ping}" >> "$LOG"
 
 tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 case "$result" in 200*) exit 0 ;; *) exit 1 ;; esac

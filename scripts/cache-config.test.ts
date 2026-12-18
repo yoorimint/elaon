@@ -10,6 +10,7 @@ import { dirname, join, relative } from "node:path";
 import { requestShopRevalidate, verifyRevalidate } from "@/lib/revalidate-signature";
 import { GONE_PREFIXES, MOVED } from "@/lib/removed-routes.mjs";
 import { LIST_PAGE_SIZE, pageHref, pageRange, pageWindow, parsePageNumber, totalPages } from "@/lib/pagination";
+import { indexNowLine, postPathsToPing } from "@/lib/indexnow";
 import { POST_SECTIONS } from "@/lib/post-section";
 import { revalidateTargets } from "@/lib/shop-revalidate";
 
@@ -272,6 +273,57 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     assert.ok(deploy.includes('echo "NOTION_CRON_SECRET=${CRON_SECRET}"'), ".env 에 NOTION_CRON_SECRET 안 적음");
     assert.ok(/grep -v (-e )?'eloan-notion-cron'.*\| crontab -/.test(deploy), "crontab 을 한 줄로 유지하며 설치하지 않음");
     assert.ok(/'2 \* \* \* \* \$DEPLOY_DIR\/ops\/notion-cron\.sh # eloan-notion-cron'/.test(deploy), "매시 2분 예약 줄 없음");
+  });
+
+  // 12/18: 네이버에 글 페이지가 0/101 — 새 글만 알리고 결과를 버리던 것을, 고친 글도 알리고 결과를 예약 기록에 남기게
+  await test("검색엔진 알림(IndexNow): 새 글 + 고친 글(중복 없이), 새 글이 있을 때만 목록 페이지, 결과는 한 줄", () => {
+    assert.deepEqual(postPathsToPing("/info", ["a"], ["a", "b"]), ["/info/a", "/info/b", "/info"]);
+    assert.deepEqual(postPathsToPing("/shop", [], ["c"]), ["/shop/c"], "고친 글만 있으면 목록 페이지는 빼고");
+    assert.deepEqual(postPathsToPing("/blog", [], []), []);
+    assert.equal(
+      indexNowLine([{ endpoint: "https://searchadvisor.naver.com/indexnow", status: 200 }, { endpoint: "https://api.indexnow.org/IndexNow", status: 202 }]),
+      "네이버 200 · indexnow.org 202",
+    );
+    const route = read(join(ROOT, "src", "app", "api", "shop", "notion-sync", "route.ts"));
+    assert.match(route, /postPathsToPing\(SECTION_META\[section\]\.path, newlyPublished, changedSlugs\)/);
+    assert.match(route, /indexnow: indexnow\.join/, "응답에 알림 결과");
+  });
+
+  await test("노션 예약 스크립트: 응답의 알림 결과를 기록 줄에 붙이고, 없으면 예전 그대로", async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { execFile } = await import("node:child_process");
+    const http = await import("node:http");
+    const dir = mkdtempSync(join(tmpdir(), "notion-cron-"));
+    let reply: Record<string, unknown> = { ok: true, indexnow: "info 2개 → 네이버 200 · indexnow.org 202" };
+    const server = http.createServer((_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(reply));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    const env = {
+      ...process.env,
+      ELOAN_APP_DIR: dir,
+      ELOAN_CRON_LOG: join(dir, "cron.log"),
+      ELOAN_SYNC_URL: `http://127.0.0.1:${port}/api/shop/notion-sync`,
+      ELOAN_TRAFFIC_LOG: join(dir, "traffic.log"),
+      ELOAN_PROC_NET_DEV: join(dir, "no-such-file"),
+    };
+    const run = () => new Promise<void>((resolve) => execFile("bash", [join(ROOT, "scripts", "server", "notion-cron.sh")], { env }, () => resolve()));
+    try {
+      writeFileSync(join(dir, ".env"), "NOTION_CRON_SECRET=test-secret\n");
+      await run();
+      reply = { ok: true, indexnow: "" };
+      await run();
+      const lines = read(env.ELOAN_CRON_LOG).trim().split("\n");
+      assert.match(lines[0], /200 [0-9.]+s 알림: info 2개 → 네이버 200 · indexnow\.org 202$/);
+      assert.match(lines[1], /200 [0-9.]+s$/, "알림이 없으면 예전 모양 그대로");
+      assert.ok(!lines.join("").includes("test-secret"), "기록에 비밀값 없음");
+    } finally {
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   // 2026-11-18 Bing 사이트 검사: 내부 링크 5개가 404 (주소모음에 없는 항목을 가리킴) — 비교·체크리스트의 주소모음 연결은 모두 실제 항목이어야

@@ -13,12 +13,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { bearerToken, isAdminToken } from "@/lib/admin-token";
-import { pingIndexNow } from "@/lib/indexnow";
+import { indexNowLine, pingIndexNow, postPathsToPing } from "@/lib/indexnow";
 import { combineSummaries } from "@/lib/notion-section";
 import type { NotionSyncSummary } from "@/lib/notion-shop";
 import { runNotionSync } from "@/lib/notion-sync";
 import { CRON_SECRET_HEADER, loadNotionToken, parentPageId, parseAdminSyncMode, parsePublishOne, routeSyncOptions, syncDeps, verifyCronSecret } from "@/lib/notion-sync-store";
-import { POST_SECTIONS, SECTION_META, sectionPostPath, type PostSection } from "@/lib/post-section";
+import { POST_SECTIONS, SECTION_META, type PostSection } from "@/lib/post-section";
 import { revalidateSection } from "@/lib/shop-revalidate";
 import { createServiceClient } from "@/lib/supabase-server";
 
@@ -55,6 +55,7 @@ export async function POST(req: NextRequest) {
   }
 
   const summaries: Partial<Record<PostSection, NotionSyncSummary>> = {};
+  const indexnow: string[] = []; // 검색엔진 알림 결과 (예약 기록 notion-cron.log 에 남는다)
   for (const section of publishOne ? [publishOne] : POST_SECTIONS) {
     const { summary, changedSlugs, newlyPublished } = await runNotionSync(
       syncDeps(sb, notionToken, { section }),
@@ -62,9 +63,9 @@ export async function POST(req: NextRequest) {
     );
     summaries[section] = publishOne ? { ...summary, publishOne: true } : summary;
     if (changedSlugs.length) revalidateSection(section, changedSlugs);
-    if (newlyPublished.length) {
-      await pingIndexNow([...newlyPublished.map((s) => sectionPostPath(section, s)), SECTION_META[section].path]).catch(() => undefined);
-    }
+    const paths = postPathsToPing(SECTION_META[section].path, newlyPublished, changedSlugs);
+    if (paths.length) indexnow.push(`${section} ${paths.length}개 → ${indexNowLine(await pingIndexNow(paths))}`);
   }
-  return NextResponse.json(combineSummaries(summaries));
+  if (indexnow.length) console.log(`IndexNow: ${indexnow.join(" / ")}`);
+  return NextResponse.json({ ...combineSummaries(summaries), indexnow: indexnow.join(" / ") });
 }

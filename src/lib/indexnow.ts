@@ -8,6 +8,18 @@ const ENDPOINTS = ["https://searchadvisor.naver.com/indexnow", "https://api.inde
 
 export type IndexNowResult = { endpoint: string; status: number | string };
 
+// 글 동기화 뒤 알릴 주소: 새로 공개한 글 + 내용이 바뀐 글(내림 포함 — IndexNow 는 삭제도 알리는 용도) + 새 글이 있으면 목록 페이지.
+// 12/18: 새 글만 알리고 결과를 버리고 있었는데, 네이버에 글 페이지가 한 편도 없어서(쇼핑·생활정보·블로그 0/101) 고친 글도 알리고 결과를 남긴다.
+export function postPathsToPing(sectionPath: string, newlyPublished: readonly string[], changed: readonly string[]): string[] {
+  const posts = [...new Set([...newlyPublished, ...changed])].map((slug) => `${sectionPath}/${slug}`);
+  return posts.length && newlyPublished.length ? [...posts, sectionPath] : posts;
+}
+
+// 기록용 한 줄: "네이버 200 · indexnow.org 202" (200·202 = 접수, 그 밖은 거절·오류)
+export function indexNowLine(results: readonly IndexNowResult[]): string {
+  return results.map((r) => `${r.endpoint.includes("naver") ? "네이버" : "indexnow.org"} ${r.status}`).join(" · ");
+}
+
 export async function pingIndexNow(paths: string[]): Promise<IndexNowResult[]> {
   const urlList = paths.map((p) => `https://${HOST}${p}`);
   const body = JSON.stringify({

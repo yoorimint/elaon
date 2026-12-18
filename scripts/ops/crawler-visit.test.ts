@@ -1,6 +1,7 @@
 // 검색 로봇 방문 기록 회귀 테스트 (2026-12-18: 네이버가 쇼핑·생활글을 색인하지 않는데 로봇이 오는지 알 길이 없었음)
 //  - 검색 로봇만 한 줄 남기고 사람(앱 안 브라우저 포함)은 남기지 않는다
-//  - 줄 모양은 서버 점검 스크립트(scripts/server/crawler-access-check.sh)가 읽는 모양과 같아야 한다
+//  - 줄 모양은 관리자 화면 집계(src/lib/crawler-report.ts)가 읽는 모양과 같아야 한다
+//  - 관리자 "검색 로봇 방문" 카드는 IP 로 확인한 진짜 로봇만 센다 (사칭 요청이 섞이면 원인 판단이 틀어짐)
 //  - 없앤 경로 판별(isGonePath)이 /rss.xml 같은 살아 있는 주소를 410 으로 만들지 않는다
 //  실행: npm run test:shop (이 파일만: npx tsx --tsconfig tsconfig.json scripts/ops/crawler-visit.test.ts)
 
@@ -8,12 +9,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CRAWLER_LOG_MARK, clientIp, crawlerName, crawlerVisitLine } from "../../src/lib/crawler-visit";
+import { createCrawlerReporter, handleCrawlerRequest, isEngineHost, loadCrawlerReport, parseJournalLine, type CrawlerDeps } from "../../src/lib/crawler-report";
 import { GONE_PREFIXES, isGonePath } from "../../src/lib/removed-routes.mjs";
 
 const ROOT = join(__dirname, "..", "..");
 let passed = 0;
 function test(name: string, fn: () => void) {
   fn();
+  passed++;
+  console.log(`  ✓ ${name}`);
+}
+async function atest(name: string, fn: () => Promise<void>) {
+  await fn();
   passed++;
   console.log(`  ✓ ${name}`);
 }
@@ -91,9 +98,140 @@ test("미들웨어가 로봇 줄을 남기고, 페이지 응답은 건드리지 
   for (const p of ["/_next/static/chunks/a.js", "/api/shop/revalidate", "/img/picks/a.png", "/favicon.ico", "/icon.png"]) assert.ok(!re.test(p), p);
 });
 
-test("서버 점검 스크립트가 같은 표시로 줄을 찾는다", () => {
-  const sh = readFileSync(join(ROOT, "scripts", "server", "crawler-access-check.sh"), "utf8");
-  assert.match(sh, new RegExp(`MARK="${CRAWLER_LOG_MARK}"`));
+// ─── 관리자 "검색 로봇 방문" 카드 집계 (src/lib/crawler-report.ts) ───────────────
+const J = (time: string, rest: string) => `${time} yoorimint-303219 node[812]: ${rest}`;
+const NAVER_IP = "110.93.150.7";
+const FAKE_IP = "203.0.113.9";
+const GOOGLE_IP = "66.249.66.1";
+const JOURNAL = [
+  J("2026-12-18T17:25:01+0900", ` ✓ Ready in 37ms`),
+  J("2026-12-18T17:25:02+0900", `crawler-visit naver /robots.txt ${NAVER_IP}`),
+  J("2026-12-18T17:25:03+0900", `crawler-visit naver /shop/20261118-13e803 ${NAVER_IP}`),
+  J("2026-12-18T23:59:00+0900", `crawler-visit naver /shop/20261118-13e803 ${NAVER_IP}`),
+  J("2026-12-19T00:01:00+0900", `crawler-visit naver /info/20261203-0d9154 ${NAVER_IP}`),
+  J("2026-12-19T00:02:00+0900", `crawler-visit naver /picks/ai/chatgpt ${NAVER_IP}`),
+  J("2026-12-19T00:03:00+0900", `crawler-visit naver /shop ${NAVER_IP}`),
+  J("2026-12-19T00:04:00+0900", `crawler-visit naver /shop/rss.xml ${NAVER_IP}`),
+  J("2026-12-19T01:00:00+0900", `crawler-visit naver /shop/20261117-fee6cf ${FAKE_IP}`), // 이름만 네이버
+  J("2026-12-19T01:01:00+0900", `crawler-visit naver /blog/abc -`), // IP 를 못 받은 줄
+  J("2026-12-19T02:00:00+0900", `crawler-visit google /picks ${GOOGLE_IP}`),
+  J("2026-12-19T02:00:01+0900", `crawler-visit yahoo /picks ${GOOGLE_IP}`), // 모르는 검색엔진
+];
+const HOSTS: Record<string, string[]> = {
+  [NAVER_IP]: ["crawl.110-93-150-7.web.naver.com"],
+  [GOOGLE_IP]: ["crawl-66-249-66-1.googlebot.com."],
+  [FAKE_IP]: ["host.fake-naver.com.example.net"],
+};
+const NOW = Date.parse("2026-12-19T03:00:00+0900");
+const deps = (lines: string[], calls: string[] = []): CrawlerDeps => ({
+  now: () => NOW,
+  readLines: async function* () {
+    yield* lines;
+  },
+  reverseDns: async (ip) => {
+    calls.push(ip);
+    return HOSTS[ip] ?? [];
+  },
 });
 
-console.log(`\ncrawler-visit: ${passed}개 통과`);
+test("journal 줄 읽기: 로봇 줄만, 모르는 검색엔진·다른 줄은 버린다", () => {
+  const v = parseJournalLine(JOURNAL[1]);
+  assert.deepEqual(v, { at: Date.parse("2026-12-18T17:25:02+0900"), engine: "naver", path: "/robots.txt", ip: NAVER_IP });
+  assert.equal(parseJournalLine(JOURNAL[0]), null);
+  assert.equal(parseJournalLine(JOURNAL[JOURNAL.length - 1]), null);
+  assert.equal(parseJournalLine(""), null);
+  // 미들웨어가 남기는 줄을 그대로 읽을 수 있어야 한다 (두 파일이 어긋나면 화면이 0건이 됨)
+  const line = crawlerVisitLine({ userAgent: YETI, pathname: "/info/x", forwardedFor: NAVER_IP })!;
+  assert.deepEqual(parseJournalLine(J("2026-12-18T17:25:02+0900", line)), { at: Date.parse("2026-12-18T17:25:02+0900"), engine: "naver", path: "/info/x", ip: NAVER_IP });
+});
+
+test("진짜 로봇 판별: IP 역방향 이름의 끝이 그 검색엔진 도메인일 때만", () => {
+  assert.equal(isEngineHost("naver", ["crawl.110-93-150-7.web.naver.com"]), true);
+  assert.equal(isEngineHost("google", ["crawl-66-249-66-1.googlebot.com."]), true);
+  assert.equal(isEngineHost("naver", ["naver.com.evil.example"]), false);
+  assert.equal(isEngineHost("naver", ["fakenaver.com"]), false);
+  assert.equal(isEngineHost("naver", ["crawl-66-249-66-1.googlebot.com"]), false);
+  assert.equal(isEngineHost("naver", []), false);
+});
+
+// 비동기 테스트 (집계는 journal·DNS 를 기다린다 — 여기서는 가짜로 넣음)
+async function main() {
+  await atest("집계: 진짜 네이버 로봇만 세고, 사칭·IP 없는 줄은 '확인 안 됨'", async () => {
+    const r = await loadCrawlerReport(deps(JOURNAL));
+    assert.ok(r.ok);
+    const naver = r.engines.find((e) => e.engine === "naver")!;
+    assert.deepEqual([naver.real, naver.unverified], [7, 2]);
+    assert.equal(naver.lastRealAt, new Date("2026-12-19T00:04:00+0900").toISOString());
+    assert.deepEqual(r.engines.find((e) => e.engine === "google"), { engine: "google", name: "구글", real: 1, unverified: 0, lastRealAt: new Date("2026-12-19T02:00:00+0900").toISOString() });
+    const area = Object.fromEntries(r.naverAreas.map((a) => [a.key, [a.visits, a.posts]]));
+    // 쇼핑 글: 같은 글 2번 = 2번·1편 (사칭이 읽은 다른 글은 안 셈). /shop 목록·/shop/rss.xml 은 글이 아니다
+    assert.deepEqual(area, { shop: [2, 1], info: [1, 1], blog: [0, 0], lists: [1, null], picks: [1, null], feeds: [2, null], home: [0, null], other: [0, null] });
+    // 날짜는 한국시간, 최근 날짜가 위
+    assert.deepEqual(r.byDay, [
+      { day: "2026-12-19", counts: { naver: 4, google: 1, bing: 0, daum: 0 } },
+      { day: "2026-12-18", counts: { naver: 3, google: 0, bing: 0, daum: 0 } },
+    ]);
+    assert.equal(r.naverRecent[0].path, "/shop/rss.xml");
+    assert.equal(r.naverRecent.length, 7);
+    assert.equal(r.since, new Date("2026-12-18T17:25:02+0900").toISOString());
+    // 화면에 나가는 결과에 IP 가 없어야 한다
+    for (const ip of [NAVER_IP, FAKE_IP, GOOGLE_IP]) assert.ok(!JSON.stringify(r).includes(ip), ip);
+  });
+
+  await atest("IP 확인은 (검색엔진, IP) 종류마다 한 번, 기록이 없으면 0건", async () => {
+    const calls: string[] = [];
+    await loadCrawlerReport(deps(JOURNAL, calls));
+    assert.deepEqual([...calls].sort(), [NAVER_IP, FAKE_IP, GOOGLE_IP].sort());
+    const empty = await loadCrawlerReport(deps([]));
+    assert.ok(empty.ok);
+    assert.equal(empty.since, null);
+    assert.deepEqual(empty.engines.map((e) => e.real), [0, 0, 0, 0]);
+    assert.deepEqual(empty.byDay, []);
+  });
+
+  await atest("기록을 못 읽으면 오류를 그대로 알린다 (0건으로 보이지 않게), 실패는 캐시하지 않는다", async () => {
+    let fail = true;
+    let reads = 0;
+    const d: CrawlerDeps = {
+      ...deps(JOURNAL),
+      readLines: async function* () {
+        reads++;
+        if (fail) throw new Error("journalctl 실행 실패: ENOENT");
+        yield* JOURNAL;
+      },
+    };
+    const get = createCrawlerReporter(d);
+    const bad = await get();
+    assert.deepEqual([bad.ok, !bad.ok && bad.error], [false, "journalctl 실행 실패: ENOENT"]);
+    fail = false;
+    assert.equal((await get()).ok, true);
+    await get(); // 10분 안에는 다시 읽지 않는다
+    assert.equal(reads, 2);
+    await get({ fresh: true });
+    assert.equal(reads, 3);
+  });
+
+  await atest("관리자 API: 관리자 토큰이 아니면 403, 기록을 읽지도 않는다", async () => {
+    let asked = 0;
+    const api = { isAdmin: async (t: string) => t === "admin", getReport: async () => (asked++, loadCrawlerReport(deps(JOURNAL))) };
+    const call = (auth?: string) => handleCrawlerRequest(new Request("https://www.eloan.kr/api/admin/crawlers", { headers: auth ? { authorization: auth } : {} }), api);
+    assert.equal((await call()).status, 403);
+    assert.equal((await call("Bearer nope")).status, 403);
+    assert.equal(asked, 0);
+    const ok = await call("Bearer admin");
+    assert.equal(ok.status, 200);
+    assert.equal(((await ok.json()) as { ok: boolean }).ok, true);
+  });
+
+  test("화면 연결: 관리자 통계 화면에 카드가 있고, API 라우트는 node 런타임", () => {
+    assert.match(readFileSync(join(ROOT, "src", "app", "admin", "page.tsx"), "utf8"), /<AdminCrawlerCard \/>/);
+    assert.match(readFileSync(join(ROOT, "src", "app", "api", "admin", "crawlers", "route.ts"), "utf8"), /runtime = "nodejs"/);
+  });
+
+  console.log(`\ncrawler-visit: ${passed}개 통과`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

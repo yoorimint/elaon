@@ -2,13 +2,13 @@
 //
 // 왜: 12/18 네이버가 쇼핑·생활글을 한 편도 색인하지 않았는데(0/101), 로봇이 "안 오는지"와 "와서 보고도 안 넣는지"를
 //     구분할 기록이 없었다. nginx 접속 기록은 배포 계정이 읽을 수 없다(root·adm 전용).
-// 어떻게: 미들웨어(src/middleware.ts)가 검색 로봇 요청마다 아래 한 줄을 서비스 출력에 남긴다 → 서버 journal 에 쌓이고
-//     (배포 계정이 읽을 수 있음), 운영 점검 '로봇접속'(scripts/server/crawler-access-check.sh)이 로봇·날짜·구역별로 센다.
+// 어떻게: 미들웨어(src/middleware.ts)가 검색 로봇 요청마다 아래 한 줄을 서비스 출력에 남긴다 → 서버 journal 에 쌓이고,
+//     관리자 통계 화면 "검색 로봇 방문" 카드(src/lib/crawler-report.ts)가 읽어 검색엔진·구역·날짜별로 센다.
 //     DB 는 쓰지 않는다. 일반 방문자는 남기지 않는다.
 // IP: 로봇 이름을 사칭한 요청을 가려내려고(진짜 네이버 로봇은 IP 역방향 이름이 naver.com) 서버 기록에만 남긴다.
-//     점검 결과(공개 로그)에는 IP 를 찍지 않고 개수만 찍는다.
+//     관리자 화면에는 IP 를 내보내지 않는다.
 
-/** 기록 줄의 표시. 점검 스크립트가 이 낱말로 줄을 찾는다 (scripts/server/crawler-access-check.sh 의 MARK 와 같아야 함) */
+/** 기록 줄의 표시. 집계(crawler-report.ts)가 이 낱말로 줄을 찾는다 */
 export const CRAWLER_LOG_MARK = "crawler-visit";
 
 // user-agent 표시 → 검색엔진 이름. 위에서부터 먼저 맞는 것 하나만 쓴다.

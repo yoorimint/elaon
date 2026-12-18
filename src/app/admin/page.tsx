@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import { useAuth } from "@/components/AuthProvider";
 import { AdminNav } from "@/components/AdminNav";
+import { AdminCrawlerCard } from "@/components/AdminCrawlerCard";
 import { isAdmin } from "@/lib/admin";
 import {
   getReferrerStats,
@@ -243,6 +244,9 @@ export default function AdminDashboardPage() {
               </div>
             )}
           </div>
+
+          {/* 검색 로봇(네이버·구글·Bing·다음)이 실제로 와서 읽은 곳 — 서버 기록에서 직접 읽음 (src/lib/crawler-report.ts) */}
+          <AdminCrawlerCard />
 
           <BarStatsTable rows={barStats} error={barStatsError} />
 

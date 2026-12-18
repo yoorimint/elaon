@@ -1,6 +1,7 @@
 // 네이버 웹문서 색인 확인 (읽기 전용) — 운영 점검 커밋 메시지에 '네이버색인'.
 // 12/18: 사장님이 생활정보 글 제목으로 네이버 검색했는데 안 나온다고 해서 추가. 공식 검색 API 만 쓴다 (화면 긁기 없음).
 //  1) 섹션별(생활정보·쇼핑·블로그): 글 "제목 그대로" 웹문서(webkr) 검색 → 결과 100개 안에 우리 주소가 있는 글 수
+//  0) 섹션 목록 페이지(/shop·/info·/blog)가 네이버에 있나 — 비교용으로 /picks 도. --lists-only 면 이것만
 //  2) "eloan.kr" 검색에 잡힌 우리 주소를 경로별로 셈 (네이버가 우리 사이트의 어떤 페이지를 갖고 있나)
 // 공개 로그라 글 제목·주소·검색 결과 주소만 찍는다.
 import { createClient } from "@supabase/supabase-js";
@@ -29,6 +30,21 @@ async function main() {
   if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY 필요");
   const sb = createClient(url, key, { auth: { persistSession: false } });
   const secrets = await loadSecrets();
+
+  // 0) 섹션 목록 페이지: 그 페이지 제목으로 검색해 그 주소(끝이 /섹션)가 있는지
+  const LIST_PAGES: [string, string][] = [
+    ["/picks", "주소모음 — AI·정부지원금·무료리소스·코인 도구 디렉토리"],
+    ["/shop", "쇼핑 — 실사용 후기로 살펴본 인기 제품"],
+    ["/info", "생활정보 — 알아 두면 쓸모 있는 생활 정보"],
+    ["/blog", "블로그 — 직접 겪고 쓴 이야기"],
+  ];
+  console.log("섹션 목록 페이지 (제목 검색 → 그 주소가 있나):");
+  for (const [path, title] of LIST_PAGES) {
+    const items = [...(await search(secrets, "webkr", title)), ...(await search(secrets, "webkr", `eloan ${path.slice(1)}`))];
+    const hit = items.some((i) => new URL(i.link).host.endsWith(SITE_HOST) && new URL(i.link).pathname.replace(/\/$/, "") === path);
+    console.log(`   ${hit ? "✅ 있음" : "❌ 없음"} ${path}`);
+  }
+  if (process.argv.includes("--lists-only")) return;
 
   // 1) 섹션별 제목 검색
   // 그 글 주소 자체가 결과에 있는지 (12/18: eloan.kr 이면 무엇이든 세다가, 주소모음 옆 "최신 글" 목록에 제목이 있는

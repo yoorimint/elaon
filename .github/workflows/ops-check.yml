@@ -314,6 +314,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts
 
+      # 섹션 목록 페이지(/shop·/info·/blog)만 빠르게 — 커밋 메시지에 '네이버목록'
+      - name: 네이버 섹션 목록 페이지 확인
+        if: contains(github.event.head_commit.message, '네이버목록')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts --lists-only
+
       # 공개 글 전부 IndexNow 로 다시 알리기 — 커밋 메시지에 '글알림'. 빠졌던 글 몰아서 한 번 (scripts/ops/posts-indexnow.ts)
       - name: 공개 글 검색엔진 알림 (IndexNow)
         if: contains(github.event.head_commit.message, '글알림')

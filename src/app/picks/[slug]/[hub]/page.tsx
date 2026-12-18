@@ -1,3 +1,4 @@
+import { PicksPostLinks } from "@/components/PicksPostLinks";
 import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -34,6 +35,9 @@ import { EndedBadge, EndedBox, pickVisit } from "@/components/PickEnded";
 const SITE = "https://www.eloan.kr";
 
 type Params = { slug: string; hub: string };
+
+// 아래 글 링크(PicksPostLinks)가 DB 글 목록을 쓰므로 하루마다 새로 만든다 (내린 글로 가는 링크가 오래 남지 않게)
+export const revalidate = 86400;
 
 export function generateStaticParams(): Params[] {
   return listHubs().map((e) => ({ slug: e.categorySlug, hub: e.hubSlug }));
@@ -780,6 +784,10 @@ export default function HubPage({ params }: { params: Params }) {
 
         {/* 글 안 쿠팡 배너: 첫 배너·가운데는 본문 종류별(HubBody·RichDetailBody·BasicDetailBody), 끝은 여기 공통 */}
         <InlineCoupangBanner position="end" />
+
+        <div className="mb-8">
+          <PicksPostLinks path={`/picks/${params.slug}/${params.hub}`} />
+        </div>
 
         <section className="mb-8 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
           <div className="text-sm font-semibold text-neutral-700 dark:text-neutral-200 mb-2">

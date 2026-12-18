@@ -70,6 +70,11 @@ function Report({ r }: { r: CrawlerReport }) {
               ))}
             </tbody>
           </table>
+          {r.naverPrefetch > 0 && (
+            <p className="mt-1 px-2 text-[11px] text-neutral-500">
+              메뉴 링크 미리받기 {num(r.naverPrefetch)}번은 읽은 것이 아니라 위 숫자에서 뺐어요.
+            </p>
+          )}
         </div>
 
         <div className="min-w-0">

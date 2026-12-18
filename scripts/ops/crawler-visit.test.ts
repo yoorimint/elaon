@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CRAWLER_LOG_MARK, clientIp, crawlerName, crawlerVisitLine } from "../../src/lib/crawler-visit";
-import { createCrawlerReporter, handleCrawlerRequest, isEngineHost, loadCrawlerReport, parseJournalLine, type CrawlerDeps } from "../../src/lib/crawler-report";
+import { CRAWLER_LOG_MARK, clientIp, crawlerName, crawlerVisitLine, isPrefetchRequest } from "../../src/lib/crawler-visit";
+import { buildCrawlerReport, createCrawlerReporter, handleCrawlerRequest, isEngineHost, loadCrawlerReport, parseJournalLine, verifyKey, type CrawlerDeps } from "../../src/lib/crawler-report";
 import { GONE_PREFIXES, isGonePath } from "../../src/lib/removed-routes.mjs";
 
 const ROOT = join(__dirname, "..", "..");
@@ -63,6 +63,44 @@ test("경로에 빈칸·줄바꿈이 있어도 한 낱말, 너무 길면 자른�
   assert.ok(!line.includes("\n"));
   const long = crawlerVisitLine({ userAgent: YETI, pathname: "/" + "x".repeat(500) })!;
   assert.ok(long.split(" ")[2].length <= 200);
+});
+
+// 2026-12-18: 네이버 로봇이 주소모음 한 쪽을 읽을 때 메뉴 주소(/, /shop, /info, /blog, /login)가 같은 분에 묶음으로 찍혀
+// "목록까지는 온다"로 잘못 읽었다 → 링크 미리받기 요청은 줄 끝에 표시하고 방문 수에서 뺀다
+// Next 가 rsc 머리말·_rsc 주소를 미들웨어 전에 지워서 그것만 보면 표시가 안 붙었다 → 브라우저의 sec-fetch-dest 로 가른다
+test("미리받기 요청(화면 안 스크립트가 받아 가는 요청)은 줄 끝에 prefetch 표시가 붙고, 집계가 따로 읽는다", () => {
+  const h = (init: Record<string, string>) => new Headers(init);
+  const q = (s: string) => new URLSearchParams(s);
+  assert.equal(isPrefetchRequest(h({}), q("")), false, "브라우저가 아닌 수집기(머리말 없음)는 방문");
+  assert.equal(isPrefetchRequest(h({ "sec-fetch-dest": "document" }), q("")), false, "주소를 직접 연 것은 방문");
+  assert.equal(isPrefetchRequest(h({ "sec-fetch-dest": "empty" }), q("")), true);
+  assert.equal(isPrefetchRequest(h({ rsc: "1" }), q("")), true);
+  assert.equal(isPrefetchRequest(h({ "next-router-prefetch": "1" }), q("")), true);
+  assert.equal(isPrefetchRequest(h({}), q("_rsc=1a2b3")), true);
+  assert.equal(isPrefetchRequest(h({ accept: "*/*" }), q("page=2")), false);
+
+  const line = crawlerVisitLine({ userAgent: YETI, pathname: "/info", forwardedFor: "110.93.150.10", prefetch: true })!;
+  assert.equal(line, `${CRAWLER_LOG_MARK} naver /info 110.93.150.10 prefetch`);
+  assert.equal(parseJournalLine(`2026-12-18T17:25:02+0900 host node[1]: ${line}`)?.prefetch, true);
+  assert.equal(parseJournalLine(`2026-12-18T17:25:02+0900 host node[1]: ${CRAWLER_LOG_MARK} naver /info 110.93.150.10`)?.prefetch, undefined);
+  assert.match(readFileSync(join(ROOT, "src", "middleware.ts"), "utf8"), /prefetch: isPrefetchRequest\(req\.headers, req\.nextUrl\.searchParams\)/);
+});
+
+test("집계: 미리받기는 방문 수·구역·최근 방문에서 빠지고 건수만 따로, 목록 2쪽부터도 '글 목록'", () => {
+  const ip = "110.93.150.7";
+  const at = Date.parse("2026-12-19T00:00:00+0900");
+  const v = (path: string, prefetch?: boolean) => ({ at, engine: "naver" as const, path, ip, prefetch });
+  const r = buildCrawlerReport(
+    [v("/picks/ai/chatgpt"), v("/info", true), v("/shop", true), v("/login", true), v("/info/page/2"), v("/shop/page/3")],
+    new Set([verifyKey("naver", ip)]),
+    at,
+  );
+  const area = Object.fromEntries(r.naverAreas.map((a) => [a.key, a.visits]));
+  assert.deepEqual(area, { shop: 0, info: 0, blog: 0, lists: 2, picks: 1, feeds: 0, home: 0, other: 0 });
+  assert.equal(r.engines.find((e) => e.engine === "naver")!.real, 3);
+  assert.equal(r.naverPrefetch, 3);
+  assert.deepEqual(r.naverRecent.map((x) => x.path).sort(), ["/info/page/2", "/picks/ai/chatgpt", "/shop/page/3"]);
+  assert.deepEqual(r.byDay.map((d) => d.counts.naver), [3]);
 });
 
 test("IP: 넘겨받은 값이 없거나 IP 모양이 아니면 '-' (기록 줄에 엉뚱한 글자가 못 들어감)", () => {

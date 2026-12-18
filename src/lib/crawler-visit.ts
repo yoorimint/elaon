@@ -11,6 +11,24 @@
 /** 기록 줄의 표시. 집계(crawler-report.ts)가 이 낱말로 줄을 찾는다 */
 export const CRAWLER_LOG_MARK = "crawler-visit";
 
+/**
+ * 줄 끝에 붙는 표시: 페이지를 읽은 것이 아니라, 읽은 페이지 안의 링크(상단 메뉴 등)를 화면이 미리 받아 두는 요청.
+ * 왜: 자바스크립트를 실행하는 로봇이 주소모음 한 쪽을 읽으면 메뉴 주소(/, /shop, /info, /blog, /login …)가 같은 분에
+ *     묶음으로 따라 찍혀서 "목록까지는 온다"로 잘못 읽혔다(2026-12-18). 집계는 이 표시가 있는 줄을 방문 수에서 뺀다.
+ */
+export const CRAWLER_PREFETCH_MARK = "prefetch";
+
+/**
+ * 화면이 링크를 미리 받는 요청인지.
+ * Next 는 미리받기 표시(rsc 머리말·_rsc 주소)를 미들웨어에 넘기기 전에 지운다(직접 확인 — 표시가 안 붙었다).
+ * 그래서 브라우저가 스스로 붙이는 sec-fetch-dest 로 가른다: 주소를 직접 여는 요청은 "document",
+ * 화면 안 스크립트가 받아 가는 요청은 "empty". 브라우저가 아닌 수집기는 이 머리말을 안 보낸다 → 방문으로 센다.
+ * rsc·_rsc 도 같이 본다 (Next 가 나중에 지우지 않게 바뀌어도 맞게).
+ */
+export function isPrefetchRequest(headers: { get(name: string): string | null }, searchParams: { has(name: string): boolean }): boolean {
+  return headers.get("sec-fetch-dest") === "empty" || headers.get("rsc") !== null || headers.get("next-router-prefetch") !== null || searchParams.has("_rsc");
+}
+
 // user-agent 표시 → 검색엔진 이름. 위에서부터 먼저 맞는 것 하나만 쓴다.
 // 앱 안 브라우저(NAVER(inapp, DaumApps)는 사람이라 맞지 않게 적는다.
 const CRAWLERS: readonly (readonly [RegExp, string])[] = [
@@ -40,7 +58,7 @@ export function clientIp(forwardedFor: string | null | undefined, realIp: string
 }
 
 /**
- * 남길 한 줄: "crawler-visit <검색엔진> <경로> <IP>". 검색 로봇이 아니면 null.
+ * 남길 한 줄: "crawler-visit <검색엔진> <경로> <IP>" (미리받기 요청이면 끝에 " prefetch"). 검색 로봇이 아니면 null.
  * 경로는 빈칸 없는 한 낱말이 되게 한다 (점검 스크립트가 빈칸으로 나눠 읽는다).
  */
 export function crawlerVisitLine(input: {
@@ -48,9 +66,11 @@ export function crawlerVisitLine(input: {
   pathname: string;
   forwardedFor?: string | null;
   realIp?: string | null;
+  prefetch?: boolean;
 }): string | null {
   const bot = crawlerName(input.userAgent);
   if (!bot) return null;
   const path = (input.pathname || "/").replace(/\s+/g, "%20").slice(0, MAX_PATH);
-  return `${CRAWLER_LOG_MARK} ${bot} ${path} ${clientIp(input.forwardedFor, input.realIp)}`;
+  const line = `${CRAWLER_LOG_MARK} ${bot} ${path} ${clientIp(input.forwardedFor, input.realIp)}`;
+  return input.prefetch ? `${line} ${CRAWLER_PREFETCH_MARK}` : line;
 }

@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { InlineCoupangBanner } from "@/components/InlineCoupangBanner";
 import { middleSectionIndex } from "@/lib/inline-banner-plan";
-import { ShopLatestLinks } from "@/components/ShopLatestLinks";
+import { PicksPostLinks } from "@/components/PicksPostLinks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { domainToUnicode } from "node:url"; // 한글 도메인(xn--...)을 읽을 수 있는 글자로 표시
@@ -29,7 +29,7 @@ import { EndedBadge, EndedBox, pickVisit } from "@/components/PickEnded";
 const SITE = "https://www.eloan.kr";
 
 // 정적 생성 + ISR (24시간) — SEO·캐시 친화. 카테고리 데이터 변경 시 새 빌드로 반영.
-// 내용은 내장 데이터(배포 때만 바뀜) + 일부 화면의 "최신 쇼핑 글" 링크뿐 → 하루 캐시.
+// 내용은 내장 데이터(배포 때만 바뀜) + 아래 글 링크(PicksPostLinks)뿐 → 하루 캐시.
 // (예전 1시간은 페이지마다 하루 24번까지 다시 그렸다)
 export const revalidate = 86400;
 
@@ -364,8 +364,8 @@ export default function PickCategoryPage({ params }: { params: Params }) {
           </Fragment>
         ))}
 
-        {/* 쇼핑 카테고리에서는 최신 쇼핑 비교글로 연결 */}
-        {params.slug === "shopping" && <ShopLatestLinks />}
+        {/* 글로 가는 링크 (쇼핑 글·생활글 — 페이지마다 다른 글, src/lib/post-links.ts) */}
+        <PicksPostLinks path={`/picks/${params.slug}`} />
 
         {/* FAQ */}
         <section id="faq" className="mb-10 scroll-mt-24">

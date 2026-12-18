@@ -10,7 +10,7 @@
 //    응답은 건드리지 않는다 (캐시·머리말 그대로). 일반 방문자는 user-agent 한 번 비교하고 바로 지나간다.
 
 import { NextResponse, type NextRequest } from "next/server";
-import { crawlerVisitLine } from "@/lib/crawler-visit";
+import { crawlerVisitLine, isPrefetchRequest } from "@/lib/crawler-visit";
 import { GONE_HTML, isGonePath } from "@/lib/removed-routes.mjs";
 
 function gone() {
@@ -34,6 +34,7 @@ export function middleware(req: NextRequest) {
     pathname,
     forwardedFor: req.headers.get("x-forwarded-for"),
     realIp: req.headers.get("x-real-ip"),
+    prefetch: isPrefetchRequest(req.headers, req.nextUrl.searchParams),
   });
   if (line) console.log(line);
   return NextResponse.next();

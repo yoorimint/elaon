@@ -1,3 +1,4 @@
+import { PicksPostLinks } from "@/components/PicksPostLinks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -18,7 +19,7 @@ import {
 const SITE = "https://www.eloan.kr";
 const HUB_URL = `${SITE}/picks/checklist`;
 
-// 내용은 내장 데이터(배포 때만 바뀜) + 일부 화면의 "최신 쇼핑 글" 링크뿐 → 하루 캐시.
+// 내용은 내장 데이터(배포 때만 바뀜) + 아래 글 링크(PicksPostLinks)뿐 → 하루 캐시.
 // (예전 1시간은 페이지마다 하루 24번까지 다시 그렸다)
 export const revalidate = 86400;
 
@@ -153,6 +154,7 @@ export default function ChecklistHubPage() {
             <li>유튜버·인플루언서 첫 협찬 세금 체크리스트</li>
           </ul>
         </section>
+        <PicksPostLinks path="/picks/checklist" />
       </main>
     </>
   );

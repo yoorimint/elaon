@@ -4,6 +4,7 @@ import { PICK_CATEGORIES, getHub, totalPickCount } from "@/lib/picks";
 import { COMPARISONS, getComparison } from "@/lib/comparisons";
 import { CHECKLISTS } from "@/lib/checklists";
 import { listPublishedPosts } from "@/lib/shop-posts-server";
+import { SECTION_META, sectionPostPath, type PostSection } from "@/lib/post-section";
 import { SajudayAd } from "@/components/SajudayAd";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
@@ -57,8 +58,17 @@ function popularLinks() {
   }[];
 }
 
+// 홈에 보이는 최신 글 묶음 (섹션·제목 — 순서대로). 글이 발행되면 revalidateSection() 이 홈도 새로 만든다 (src/lib/shop-revalidate.ts)
+const HOME_LATEST: readonly { section: PostSection; heading: string }[] = [
+  { section: "shop", heading: "최신 쇼핑 글" },
+  { section: "info", heading: "최신 생활정보" },
+];
+const HOME_LATEST_COUNT = 6;
+
 export default async function HomePage() {
-  const posts = await listPublishedPosts(6).catch(() => []);
+  const latest = await Promise.all(
+    HOME_LATEST.map(async (g) => ({ ...g, posts: await listPublishedPosts(HOME_LATEST_COUNT, g.section).catch(() => []) })),
+  );
   const popular = popularLinks();
 
   return (
@@ -158,35 +168,37 @@ export default async function HomePage() {
         </section>
       )}
 
-      <section className="mb-10">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-lg sm:text-xl font-bold">최신 쇼핑 글</h2>
-          <Link href="/shop" className="text-sm text-brand hover:underline">
-            전체 보기 ›
-          </Link>
-        </div>
-        {posts.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 p-6 text-center text-sm text-neutral-500">
-            아직 글이 없습니다.
+      {latest.map((g) => (
+        <section key={g.section} className="mb-10">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg sm:text-xl font-bold">{g.heading}</h2>
+            <Link href={SECTION_META[g.section].path} className="text-sm text-brand hover:underline">
+              전체 보기 ›
+            </Link>
           </div>
-        ) : (
-          <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            {posts.map((p) => (
-              <li key={p.slug}>
-                <Link
-                  href={`/shop/${p.slug}`}
-                  className="block h-full rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 hover:border-brand"
-                >
-                  <div className="font-semibold leading-snug line-clamp-2">{p.title}</div>
-                  {p.description && (
-                    <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2">{p.description}</p>
-                  )}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          {g.posts.length === 0 ? (
+            <div className="mt-3 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 p-6 text-center text-sm text-neutral-500">
+              아직 글이 없습니다.
+            </div>
+          ) : (
+            <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              {g.posts.map((p) => (
+                <li key={p.slug}>
+                  <Link
+                    href={sectionPostPath(g.section, p.slug)}
+                    className="block h-full rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 hover:border-brand"
+                  >
+                    <div className="font-semibold leading-snug line-clamp-2">{p.title}</div>
+                    {p.description && (
+                      <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400 line-clamp-2">{p.description}</p>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
 
       <SajudayAd />
 

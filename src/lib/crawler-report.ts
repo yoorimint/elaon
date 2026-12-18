@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { reverse } from "node:dns/promises";
 import { createInterface } from "node:readline";
 import { bearerToken, isAdminToken } from "./admin-token";
-import { CRAWLER_LOG_MARK } from "./crawler-visit";
+import { CRAWLER_LOG_MARK, CRAWLER_PREFETCH_MARK } from "./crawler-visit";
 import { kstDay } from "./shop-views";
 
 export const CRAWLER_REPORT_DAYS = 14;
@@ -36,16 +36,17 @@ const AREAS: readonly { key: string; name: string; test: (path: string) => boole
   { key: "shop", name: "쇼핑 글", test: (p) => /^\/shop\/[^/]+$/.test(p) && p !== "/shop/rss.xml", posts: true },
   { key: "info", name: "생활글", test: (p) => /^\/info\/[^/]+$/.test(p), posts: true },
   { key: "blog", name: "블로그 글", test: (p) => /^\/blog\/[^/]+$/.test(p), posts: true },
-  { key: "lists", name: "글 목록 (/shop·/info·/blog)", test: (p) => /^\/(shop|info|blog)\/?$/.test(p) },
+  { key: "lists", name: "글 목록 (/shop·/info·/blog)", test: (p) => /^\/(shop|info|blog)(\/page\/\d+)?\/?$/.test(p) },
   { key: "picks", name: "주소모음", test: (p) => p === "/picks" || p.startsWith("/picks/") },
   { key: "feeds", name: "robots.txt·사이트맵·RSS", test: (p) => /^\/(robots\.txt|sitemap\.xml|rss\.xml|shop\/rss\.xml)$/.test(p) },
   { key: "home", name: "홈", test: (p) => p === "/" },
 ];
 const OTHER_AREA = { key: "other", name: "그 밖" };
 
-export type CrawlerVisit = { at: number; engine: CrawlerEngine; path: string; ip: string };
+/** prefetch = 페이지를 읽은 것이 아니라 링크를 미리 받는 요청 (방문 수에서 뺀다 — crawler-visit.ts) */
+export type CrawlerVisit = { at: number; engine: CrawlerEngine; path: string; ip: string; prefetch?: boolean };
 
-/** journal 한 줄(-o short-iso: "<시각> <호스트> <프로세스>: crawler-visit <검색엔진> <경로> <IP>") → 방문. 다른 줄은 null */
+/** journal 한 줄(-o short-iso: "<시각> <호스트> <프로세스>: crawler-visit <검색엔진> <경로> <IP> [prefetch]") → 방문. 다른 줄은 null */
 export function parseJournalLine(line: string): CrawlerVisit | null {
   const words = line.trim().split(/\s+/);
   const i = words.indexOf(CRAWLER_LOG_MARK);
@@ -53,7 +54,8 @@ export function parseJournalLine(line: string): CrawlerVisit | null {
   const at = Date.parse(words[0]);
   const engine = words[i + 1];
   if (!Number.isFinite(at) || !isEngine(engine)) return null;
-  return { at, engine, path: words[i + 2], ip: words[i + 3] };
+  const visit: CrawlerVisit = { at, engine, path: words[i + 2], ip: words[i + 3] };
+  return words[i + 4] === CRAWLER_PREFETCH_MARK ? { ...visit, prefetch: true } : visit;
 }
 
 /** IP 를 거꾸로 찾은 이름들 중 하나라도 그 검색엔진 도메인이면 진짜 */
@@ -80,6 +82,8 @@ export type CrawlerReport = {
   byDay: { day: string; counts: Record<CrawlerEngine, number> }[];
   /** 진짜 네이버 로봇 최근 방문 (경로만) */
   naverRecent: { at: string; path: string }[];
+  /** 진짜 네이버 로봇의 미리받기 요청 수 — 위 숫자들에는 들어 있지 않다 */
+  naverPrefetch: number;
   /** 확인하지 못한 IP 종류 수 (상한을 넘겨 조회하지 않음) */
   skippedIps: number;
 };
@@ -89,10 +93,13 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 export function buildCrawlerReport(visits: readonly CrawlerVisit[], realKeys: ReadonlySet<string>, now: number, skippedIps = 0): CrawlerReport {
   const isReal = (v: CrawlerVisit) => realKeys.has(verifyKey(v.engine, v.ip));
-  const real = visits.filter(isReal);
+  // 미리받기 요청은 "읽은 페이지"가 아니라서 방문 수·구역·날짜·최근 방문 어디에도 넣지 않고 따로 센다
+  const pageViews = visits.filter((v) => !v.prefetch);
+  const real = pageViews.filter(isReal);
+  const naverPrefetch = visits.filter((v) => v.prefetch && v.engine === "naver" && isReal(v)).length;
 
   const engines = ENGINES.map((engine) => {
-    const all = visits.filter((v) => v.engine === engine);
+    const all = pageViews.filter((v) => v.engine === engine);
     const mine = real.filter((v) => v.engine === engine);
     const last = mine.reduce((m, v) => Math.max(m, v.at), 0);
     return { engine, name: CRAWLER_ENGINES[engine].name, real: mine.length, unverified: all.length - mine.length, lastRealAt: last ? iso(last) : null };
@@ -124,6 +131,7 @@ export function buildCrawlerReport(visits: readonly CrawlerVisit[], realKeys: Re
     naverAreas,
     byDay,
     naverRecent,
+    naverPrefetch,
     skippedIps,
   };
 }

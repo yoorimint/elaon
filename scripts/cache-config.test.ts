@@ -12,6 +12,8 @@ import { GONE_PREFIXES, MOVED } from "@/lib/removed-routes.mjs";
 import { LIST_PAGE_SIZE, pageHref, pageRange, pageWindow, parsePageNumber, totalPages } from "@/lib/pagination";
 import { indexNowLine, postPathsToPing } from "@/lib/indexnow";
 import { POST_SECTIONS } from "@/lib/post-section";
+import { pickNeighborPosts, showsRelatedPosts } from "@/lib/shop-posts-public";
+import { PICKS_POST_LINK_GROUPS, pickPostLinks, picksPageIndex, picksPagePaths } from "@/lib/post-links";
 import { revalidateTargets } from "@/lib/shop-revalidate";
 
 const ROOT = join(__dirname, "..");
@@ -79,7 +81,42 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     // ISR 화면에서 noStore()/no-store 를 부르면 Next 14 는 'Page changed from static to dynamic' 오류(500)를 낸다
     const s = read(join(APP, "shop", "[slug]", "page.tsx"));
     assert.ok(!/noStore|no-store/.test(s));
-    assert.match(s, /<ShopDraftPreview slug=/);
+  });
+
+  // 2026-12-18: 없는 글 주소(/info/아무글자)가 200 으로 답해, 검색엔진에 "없는 페이지도 있다고 하는 사이트"로 보였다
+  await test("공개 글이 아닌 주소는 404 로 답하고, 그 404 화면이 초안 미리보기를 불러온다 (쇼핑·생활정보·블로그)", () => {
+    assert.match(read(join(APP, "shop", "[slug]", "page.tsx")), /if \(!post\) notFound\(\);/);
+    assert.match(read(join(ROOT, "src", "components", "SectionPostPage.tsx")), /if \(!post\) notFound\(\);/);
+    for (const s of POST_SECTIONS) {
+      assert.match(read(join(APP, s, "[slug]", "not-found.tsx")), new RegExp(`<PostNotFound section="${s}" />`), s);
+    }
+    const nf = read(join(ROOT, "src", "components", "PostNotFound.tsx"));
+    assert.match(nf, /^"use client";/);
+    assert.match(nf, /<ShopDraftPreview slug=\{slug\} section=\{section\} \/>/);
+  });
+
+  // 2026-12-18: 생활글 본문에 다른 글로 가는 링크가 0개라, 네이버 로봇이 목록까지만 오고 글은 읽지 않았다
+  await test("함께 보면 좋은 글: 생활정보는 발행 순서로 가까운 글 (같은 카테고리 먼저), 자기 섹션 주소로 연결", () => {
+    const row = (slug: string, category: string | null) => ({ slug, title: slug, products: [], category });
+    // 최신순: a(청소) b(요리) c(청소) d(청소) e(요리) f(청소) g(청소)
+    const all = [row("a", "청소"), row("b", "요리"), row("c", "청소"), row("d", "청소"), row("e", "요리"), row("f", "청소"), row("g", "청소")];
+    const pick = (slug: string, category: string | undefined, n = 4) => pickNeighborPosts(all, slug, category, n).map((p) => p.slug);
+    // 같은 카테고리에서 가까운 순 (자기 자신 제외)
+    assert.deepEqual(pick("d", "청소"), ["c", "f", "a", "g"]);
+    // 같은 카테고리가 모자라면 다른 카테고리의 가까운 글로 채운다
+    assert.deepEqual(pick("b", "요리"), ["e", "a", "c", "d"]);
+    // 카테고리가 없으면 그냥 가까운 글
+    assert.deepEqual(pick("d", undefined, 2), ["c", "e"]);
+    // 목록에 없는 글(초안 미리보기)은 최신 글 쪽에서
+    assert.deepEqual(pick("zzz", "요리", 2), ["b", "e"]);
+    // 가장 오래된 글도 링크를 받는다 — 최신 글만 고르던 방식이면 g 는 어디에도 안 나온다
+    const linked = new Set(all.flatMap((p) => pick(p.slug, p.category ?? undefined)));
+    assert.deepEqual([...linked].sort(), all.map((p) => p.slug).sort());
+    assert.deepEqual([showsRelatedPosts("shop"), showsRelatedPosts("info"), showsRelatedPosts("blog")], [true, true, false]);
+    // 화면: 글 화면이 관련 글을 받아 넘기고, 링크는 그 섹션 주소
+    assert.match(read(join(ROOT, "src", "components", "SectionPostPage.tsx")), /listRelatedPosts\(postCategory\(post\), post\.slug, 4, section\)/);
+    assert.match(read(join(ROOT, "src", "components", "ShopPostParts.tsx")), /href=\{sectionPostPath\(section, r\.slug\)\}/);
+    assert.match(read(join(ROOT, "src", "components", "ShopManualArticle.tsx")), /<RelatedPosts related=\{related\} section=\{section\} \/>/);
   });
 
   await test("스크립트 화면 갱신 요청: 서명 헤더로 보내고, 실패해도 던지지 않고 한 줄로 알린다", async () => {
@@ -107,9 +144,65 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     }
   });
 
-  await test("revalidateSection 은 홈(/)도 새로 만든다 (홈에 최신 쇼핑 글이 있음)", () => {
-    // 섹션별 화면 목록(SECTION_PAGES)의 쇼핑 몫 첫 칸이 홈
-    assert.match(read(join(ROOT, "src", "lib", "shop-revalidate.ts")), /shop: \["\/",/);
+  await test("revalidateSection 은 홈(/)도 새로 만든다 (홈에 최신 쇼핑 글·생활글이 있음)", () => {
+    // 홈에 글 묶음이 있는 섹션은 발행 때 홈도 새로 만든다 (2026-12-18 홈에 생활글 추가)
+    const home = read(join(APP, "page.tsx"));
+    for (const s of ["shop", "info"] as const) {
+      assert.match(home, new RegExp(`section: "${s}"`), `홈에 ${s} 글 묶음`);
+      assert.ok(revalidateTargets(s, []).paths.includes("/"), `${s} 발행 때 홈 갱신`);
+    }
+    assert.match(home, /href=\{sectionPostPath\(g\.section, p\.slug\)\}/);
+    // 카테고리 칸 맨 앞에 글 섹션 카드(쇼핑정보·생활정보) — 글 수는 손으로 적지 않고 DB 에서 센다
+    assert.match(home, /cardTitle: "쇼핑정보"/);
+    assert.match(home, /cardTitle: "생활정보"/);
+    assert.match(home, /listPostLinkPool\(g\.section\)\.then\(\(all\) => all\.length/);
+  });
+
+  // 2026-12-18: 네이버 로봇은 주소모음만 돌고 쇼핑·생활글은 한 편도 읽지 않았다 — 주소모음에서 글로 가는 링크가 쇼핑 분류
+  // 한 곳(최신 5편)뿐이고 생활글 링크는 어디에도 없었다 → 주소모음 모든 페이지에 글 링크, 모든 글이 어딘가에서 링크를 받게
+  await test("주소모음 모든 페이지 종류에 글 링크(PicksPostLinks)가 자기 주소로 걸려 있다", () => {
+    const pages: [string[], RegExp][] = [
+      [["picks", "page.tsx"], /<PicksPostLinks path="\/picks" \/>/],
+      [["picks", "[slug]", "page.tsx"], /<PicksPostLinks path=\{`\/picks\/\$\{params\.slug\}`\} \/>/],
+      [["picks", "[slug]", "[hub]", "page.tsx"], /<PicksPostLinks path=\{`\/picks\/\$\{params\.slug\}\/\$\{params\.hub\}`\} \/>/],
+      [["picks", "vs", "page.tsx"], /<PicksPostLinks path="\/picks\/vs" \/>/],
+      [["picks", "vs", "[slug]", "page.tsx"], /<PicksPostLinks path=\{`\/picks\/vs\/\$\{params\.slug\}`\} \/>/],
+      [["picks", "checklist", "page.tsx"], /<PicksPostLinks path="\/picks\/checklist" \/>/],
+      [["picks", "checklist", "[slug]", "page.tsx"], /<PicksPostLinks path=\{`\/picks\/checklist\/\$\{params\.slug\}`\} \/>/],
+    ];
+    for (const [parts, re] of pages) {
+      const src = read(join(APP, ...parts));
+      assert.match(src, re, parts.join("/"));
+      // 글 목록이 DB 에서 오므로 하루마다 새로 만든다 (캐시가 끝없이 가면 내린 글 링크가 남는다)
+      assert.match(src, /export const revalidate = 86400;/, `${parts.join("/")} 하루 캐시`);
+    }
+  });
+
+  await test("글 링크 나누기: 주소모음 페이지마다 다른 글, 모든 글이 어딘가에서 링크를 받는다", () => {
+    const paths = picksPagePaths();
+    assert.equal(new Set(paths).size, paths.length, "주소가 겹치면 순번이 어긋난다");
+    assert.ok(paths.length > 200, `주소모음 페이지 ${paths.length}개`);
+    for (const g of PICKS_POST_LINK_GROUPS) {
+      // 지금 글 수(쇼핑 40·생활 62)부터, 페이지 수 × 편수까지 늘어도 빠지는 글이 없다
+      for (const total of [1, 2, g.count, 40, 62, 101, 300, paths.length * g.count]) {
+        const posts = Array.from({ length: total }, (_, i) => `post-${i}`);
+        const linked = new Set(paths.flatMap((p) => pickPostLinks(posts, picksPageIndex(p), g.count)));
+        assert.equal(linked.size, total, `${g.section} 글 ${total}편 중 링크 없는 글 ${total - linked.size}편`);
+      }
+    }
+    // 한 페이지 안에서 같은 글이 두 번 나오지 않고, 이웃 페이지는 서로 다른 글
+    const posts = Array.from({ length: 62 }, (_, i) => `post-${i}`);
+    const a = pickPostLinks(posts, 5, 3);
+    const b = pickPostLinks(posts, 6, 3);
+    assert.equal(new Set(a).size, 3);
+    assert.deepEqual(a.filter((x) => b.includes(x)), []);
+    // 새 글이 늘어도(뒤에 붙음) 앞쪽 페이지의 링크는 그대로
+    assert.deepEqual(pickPostLinks([...posts, "new"], 5, 3), a);
+    // 글이 편수보다 적으면 있는 만큼, 없으면 빈 목록 (그 묶음은 화면에 안 보인다)
+    assert.deepEqual(pickPostLinks(["x", "y"], 9, 3), ["x", "y"]);
+    assert.deepEqual(pickPostLinks([], 9, 3), []);
+    // 목록에 없는 주소도 첫 묶음은 보인다
+    assert.equal(picksPageIndex("/picks/zzz-none"), 0);
   });
 
   // ─── 제거한 주식·코인 도구 (2026-11) ───────────────────────────────
@@ -123,7 +216,7 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     const matcher = [...mw.matchAll(/"(\/[^"]*):path\*"/g)].map((m) => m[1].replace(/\/$/, ""));
     assert.deepEqual(matcher, [...GONE_PREFIXES]);
     assert.match(mw, /status: 410/);
-    // 미들웨어는 matcher 경로에서만 돈다 — matcher 가 없으면 모든 요청에 실행돼 서버 비용이 다시 든다
+    // matcher 는 꼭 둔다 — 없으면 빌드 파일·API·그림 요청에도 실행된다 (페이지용 matcher 는 scripts/ops/crawler-visit.test.ts 가 검사)
     assert.match(mw, /export const config = \{\s*matcher:/);
   });
 
@@ -179,7 +272,8 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     });
     // 블로그 글이 바뀌어도 쇼핑·생활정보 화면은 그대로, 쇼핑 글이 바뀌어도 블로그 글 화면은 그대로 (블로그는 쇼핑 글 바가 없음)
     assert.ok(!revalidateTargets("shop", []).routes.some((r) => r.startsWith("/blog")));
-    assert.deepEqual(revalidateTargets("info", ["x"]), { paths: ["/info", "/info/x", "/rss.xml", "/sitemap.xml"], routes: ["/info/page/[n]"] });
+    // 생활글이 바뀌면 생활글 화면 전체를 다시 만든다 (함께 보면 좋은 글이 이웃 글을 고르므로)
+    assert.deepEqual(revalidateTargets("info", ["x"]), { paths: ["/", "/info", "/info/x", "/rss.xml", "/sitemap.xml"], routes: ["/info/[slug]", "/info/page/[n]"] });
     assert.deepEqual(revalidateTargets("shop", ["x"]).paths, ["/", "/shop", "/shop/rss.xml", "/shop/x", "/rss.xml", "/sitemap.xml"]);
     // 관리자 버튼·스크립트의 화면 갱신 요청도 블로그 섹션을 받는다 (모르는 값은 쇼핑)
     assert.match(read(join(APP, "api", "shop", "revalidate", "route.ts")), /revalidateSection\(parsePostSection\(body\.section\) \?\? "shop", slugs\)/);
@@ -326,6 +420,20 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     }
   });
 
+  // 12/21: 목록 메타에 openGraph 가 없어 layout 의 홈 주소를 물려받았다 (/shop·/info·/blog 의 og:url 이 홈)
+  await test("글 목록 페이지: og:url·og:title 이 홈이 아니라 자기 것 (canonical 과 같은 주소)", async () => {
+    const { sectionListMetadata } = await import("@/components/SectionListPage");
+    for (const section of POST_SECTIONS) {
+      for (const page of [1, 2]) {
+        const meta = sectionListMetadata(section, page);
+        const own = pageHref(`/${section}`, page);
+        assert.equal(meta.alternates?.canonical, own, "페이지마다 자기 주소가 canonical (1페이지로 몰지 않음)");
+        assert.equal(meta.openGraph?.url, own);
+        assert.deepEqual({ absolute: meta.openGraph?.title }, meta.title);
+      }
+    }
+  });
+
   // 2026-11-18 Bing 사이트 검사: 내부 링크 5개가 404 (주소모음에 없는 항목을 가리킴) — 비교·체크리스트의 주소모음 연결은 모두 실제 항목이어야
   await test("비교·체크리스트가 가리키는 주소모음 항목이 모두 실제로 있다 (깨진 내부 링크 없음)", async () => {
     const { getHub } = await import("@/lib/picks");
@@ -391,9 +499,7 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
       assert.ok(!/searchParams/.test(route), `${s}/page/[n] 에 searchParams 쓰면 매 요청 서버 렌더링`);
       assert.match(read(join(ROOT, "src", "lib", "shop-revalidate.ts")), new RegExp(`"/${s}/page/\\[n\\]"`), `${s} 발행 때 N페이지 갱신`);
     }
-    // 페이지마다 자기 주소가 canonical (1페이지로 몰지 않음)
     const list = read(join(ROOT, "src", "components", "SectionListPage.tsx"));
-    assert.match(list, /canonical: pageHref\(base, page\)/);
     // 빌드 중 DB 조회가 실패해도 배포가 멈추지 않게 (실행 중에는 던져서 캐시된 예전 목록 유지)
     assert.match(list, /process\.env\.NEXT_PHASE === PHASE_PRODUCTION_BUILD\) return \{ posts: \[\], total: 0 \}/);
   });

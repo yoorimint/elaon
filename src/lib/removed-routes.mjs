@@ -33,6 +33,11 @@ export const GONE_PREFIXES = [
   "/signup",
 ];
 
+/** 410 으로 응답할 경로인지 ("/r" 은 /r 과 /r/아무거나 — /rss.xml 은 아님) */
+export function isGonePath(pathname) {
+  return GONE_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+}
+
 // 301 로 옮길 경로. 유입이 조금이라도 있던 곳은 410 대신 가까운 새 화면으로 보낸다.
 /** @type {{ source: string; destination: string; why: string }[]} */
 export const MOVED = [

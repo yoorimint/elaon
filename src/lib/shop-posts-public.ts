@@ -80,7 +80,42 @@ export async function fetchSameCategoryPosts(
   return ((await relatedQuery(sb, section, excludeSlug, limit).eq("content->>category", category)).data ?? []) as RelatedPost[];
 }
 
-// "함께 보면 좋은 글": 우리가 이미 공개한 같은 섹션 글만. 같은 카테고리 우선, 모자라면 최신 글로 채움
+// ---------- "함께 보면 좋은 글" ----------
+// 섹션마다 고르는 법 (글 화면·초안 미리보기가 모두 fetchRelatedPosts 하나로 받는다):
+//  - latest: 같은 카테고리 최신 글, 모자라면 섹션 최신 글 (쇼핑)
+//  - neighbors: 발행 순서로 가까운 글 (생활정보, 2026-12-18~). 최신 글만 고르면 오래된 글로 가는 링크가 없어져
+//    검색 로봇이 목록 3~4쪽까지 넘겨야 닿는다 — 가까운 글끼리 이으면 모든 글이 다른 글 몇 편에서 링크를 받는다
+//  - none: 표시 안 함 (블로그)
+const RELATED_MODE: Record<PostSection, "latest" | "neighbors" | "none"> = { shop: "latest", info: "neighbors", blog: "none" };
+const NEIGHBOR_POOL = 500; // 이웃을 고를 때 읽는 공개 글 수 (제목·주소만이라 가볍다)
+
+export const showsRelatedPosts = (section: PostSection): boolean => RELATED_MODE[section] !== "none";
+
+export type NeighborRow = RelatedPost & { category: string | null };
+
+/**
+ * 발행 순서로 가까운 글 고르기 (순수 함수). all = 그 섹션 공개 글 최신순.
+ * 같은 카테고리 글 먼저, 그 안에서 발행 순서가 가까운 순. 모자라면 다른 카테고리의 가까운 글로 채운다.
+ * slug 가 목록에 없으면(초안 미리보기) 맨 앞(최신) 자리로 본다.
+ */
+export function pickNeighborPosts(all: readonly NeighborRow[], slug: string, category: string | undefined, limit: number): RelatedPost[] {
+  const at = Math.max(0, all.findIndex((p) => p.slug === slug));
+  return all
+    .map((p, i) => ({ p, far: Math.abs(i - at), other: category && p.category === category ? 0 : 1 }))
+    .filter((x) => x.p.slug !== slug)
+    .sort((a, b) => a.other - b.other || a.far - b.far)
+    .slice(0, limit)
+    .map(({ p }) => ({ slug: p.slug, title: p.title, products: p.products }));
+}
+
+async function fetchNeighborPosts(sb: SupabaseClient, section: PostSection, slug: string, category: string | undefined, limit: number): Promise<RelatedPost[]> {
+  const { data } = await whereSection(sb.from("shop_posts").select("slug,title,products,category:content->>category").eq("status", "published"), section)
+    .order("published_at", { ascending: false })
+    .limit(NEIGHBOR_POOL);
+  return pickNeighborPosts((data ?? []) as NeighborRow[], slug, category, limit);
+}
+
+// 우리가 이미 공개한 같은 섹션 글만. 고르는 법은 위 RELATED_MODE
 export async function fetchRelatedPosts(
   sb: SupabaseClient,
   category: string | undefined,
@@ -88,6 +123,9 @@ export async function fetchRelatedPosts(
   limit = 4,
   section: PostSection = "shop",
 ): Promise<RelatedPost[]> {
+  const mode = RELATED_MODE[section];
+  if (mode === "none") return [];
+  if (mode === "neighbors") return fetchNeighborPosts(sb, section, excludeSlug, category, limit);
   const out = await fetchSameCategoryPosts(sb, category, excludeSlug, limit, section);
   if (out.length < limit) {
     const recent = ((await relatedQuery(sb, section, excludeSlug, limit)).data ?? []) as RelatedPost[];
@@ -121,4 +159,16 @@ export async function fetchPublishedForAdmin(sb: SupabaseClient, section: PostSe
     .limit(limit);
   if (error) throw new Error(error.message);
   return (data ?? []) as SectionAdminRow[];
+}
+
+// 주소모음 페이지 아래 글 링크의 재료: 그 섹션 공개 글 전부(제목·주소만), 발행 순서 — 오래된 글 먼저 (src/lib/post-links.ts)
+// 오류는 던진다 (빈 목록을 캐시하지 않게 — 부르는 쪽이 그 묶음만 숨긴다)
+export const POST_LINK_POOL_MAX = 1000;
+export async function fetchPostLinkPool(sb: SupabaseClient, section: PostSection): Promise<{ slug: string; title: string }[]> {
+  const { data, error } = await whereSection(sb.from("shop_posts").select("slug,title").eq("status", "published"), section)
+    .order("published_at", { ascending: true })
+    .order("slug", { ascending: true })
+    .limit(POST_LINK_POOL_MAX);
+  if (error) throw new Error(`글 링크 목록 조회 실패: ${error.message}`);
+  return (data ?? []) as { slug: string; title: string }[];
 }

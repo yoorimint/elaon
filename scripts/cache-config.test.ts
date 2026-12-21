@@ -420,6 +420,20 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
     }
   });
 
+  // 12/21: 목록 메타에 openGraph 가 없어 layout 의 홈 주소를 물려받았다 (/shop·/info·/blog 의 og:url 이 홈)
+  await test("글 목록 페이지: og:url·og:title 이 홈이 아니라 자기 것 (canonical 과 같은 주소)", async () => {
+    const { sectionListMetadata } = await import("@/components/SectionListPage");
+    for (const section of POST_SECTIONS) {
+      for (const page of [1, 2]) {
+        const meta = sectionListMetadata(section, page);
+        const own = pageHref(`/${section}`, page);
+        assert.equal(meta.alternates?.canonical, own, "페이지마다 자기 주소가 canonical (1페이지로 몰지 않음)");
+        assert.equal(meta.openGraph?.url, own);
+        assert.deepEqual({ absolute: meta.openGraph?.title }, meta.title);
+      }
+    }
+  });
+
   // 2026-11-18 Bing 사이트 검사: 내부 링크 5개가 404 (주소모음에 없는 항목을 가리킴) — 비교·체크리스트의 주소모음 연결은 모두 실제 항목이어야
   await test("비교·체크리스트가 가리키는 주소모음 항목이 모두 실제로 있다 (깨진 내부 링크 없음)", async () => {
     const { getHub } = await import("@/lib/picks");
@@ -485,9 +499,7 @@ const routeFiles = files.filter((p) => isPublic(p) && /[\\/](page|opengraph-imag
       assert.ok(!/searchParams/.test(route), `${s}/page/[n] 에 searchParams 쓰면 매 요청 서버 렌더링`);
       assert.match(read(join(ROOT, "src", "lib", "shop-revalidate.ts")), new RegExp(`"/${s}/page/\\[n\\]"`), `${s} 발행 때 N페이지 갱신`);
     }
-    // 페이지마다 자기 주소가 canonical (1페이지로 몰지 않음)
     const list = read(join(ROOT, "src", "components", "SectionListPage.tsx"));
-    assert.match(list, /canonical: pageHref\(base, page\)/);
     // 빌드 중 DB 조회가 실패해도 배포가 멈추지 않게 (실행 중에는 던져서 캐시된 예전 목록 유지)
     assert.match(list, /process\.env\.NEXT_PHASE === PHASE_PRODUCTION_BUILD\) return \{ posts: \[\], total: 0 \}/);
   });

@@ -314,6 +314,17 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts
 
+      # 섹션 목록 페이지(/shop·/info·/blog)만 빠르게 — 커밋 메시지에 '네이버목록'
+      - name: 네이버 섹션 목록 페이지 확인
+        if: contains(github.event.head_commit.message, '네이버목록')
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        # 요청 파일 마지막 "네이버목록 주소: /a,/b" 줄의 주소도 같이 본다
+        run: |
+          PATHS=$(grep -o '네이버목록 주소: [^ ]*' .github/ops-check-request | tail -1 | cut -d' ' -f3)
+          npx tsx --tsconfig tsconfig.json scripts/ops/naver-index-check.ts --lists-only "--paths=$PATHS"
+
       # 검색 로봇(네이버 Yeti 등)이 서버까지 오는지 — 커밋 메시지에 '로봇접속'. 읽기만 한다.
       # 12/18: 네이버가 11월 서버 이전 뒤 새 페이지를 색인하지 않아, 접속 기록을 읽을 길과 로봇을 막는 설정이 있는지 확인.
       # 로그가 공개라 방문자 IP·주소는 찍지 않고 개수만 찍는다.
@@ -329,6 +340,21 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npx tsx --tsconfig tsconfig.json scripts/ops/posts-indexnow.ts
+
+      # 서버에서 검색엔진 알림 주소로 나가지는지 (글 알림은 서버 안 노션 동기화가 보낸다) — 커밋 메시지에 '알림연결'.
+      # 알림은 보내지 않고 연결만 본다: 응답 코드(400·405 등이라도 숫자가 오면 연결은 됨), 000 이면 연결 실패
+      - name: 서버 → 검색엔진 알림 연결
+        if: contains(github.event.head_commit.message, '알림연결')
+        env:
+          IWINV_SSH_KEY: ${{ secrets.IWINV_SSH_KEY }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" '
+            for u in https://searchadvisor.naver.com/indexnow https://api.indexnow.org/IndexNow; do
+              echo "$u → $(curl -s -m 20 -o /dev/null -w "%{http_code} %{time_total}s" "$u" || echo 실패)"
+            done
+            echo "--- 노션 예약 최근 기록 (알림 결과가 붙는지):"; tail -n 4 /srv/eloan/notion-cron.log 2>/dev/null
+          '
+
 
       # 파트너스 링크 추적 코드 점검 (글 맞춤 상품 카드 작업과 같은 검사) — 커밋 메시지에 '링크점검'. 딥링크 1회, 저장 안 함 (scripts/ops/deeplink-tag-check.ts)
       - name: 파트너스 링크 추적 코드 점검

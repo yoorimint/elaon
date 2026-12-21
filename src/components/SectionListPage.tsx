@@ -44,11 +44,15 @@ export function pageFromParam(raw: string): number {
 
 export function sectionListMetadata(section: PostSection, page: number): Metadata {
   const t = LIST_TEXT[section];
-  const base = SECTION_META[section].path;
+  const url = pageHref(SECTION_META[section].path, page);
+  const title = page > 1 ? `${t.title} (${page}페이지)` : t.title;
   return {
-    title: { absolute: page > 1 ? `${t.title} (${page}페이지)` : t.title },
+    title: { absolute: title },
     description: t.description,
-    alternates: { canonical: pageHref(base, page), types: { "application/rss+xml": t.rss } },
+    alternates: { canonical: url, types: { "application/rss+xml": t.rss } },
+    // 안 적으면 layout.tsx 의 홈 값(주소·제목)을 물려받아 공유 주소가 홈으로 나간다 (12/21)
+    openGraph: { type: "website", siteName: "eloan", locale: "ko_KR", url, title, description: t.description },
+    twitter: { card: "summary", title, description: t.description },
   };
 }
 

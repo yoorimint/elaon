@@ -42,27 +42,19 @@ visits="$(mktemp)"; trap 'rm -f "$visits"' EXIT
 journalctl -u eloan --no-pager -q -o short-iso --since "-14days" 2>/dev/null | awk '
   { for (i = 2; i <= NF - 3; i++) if ($i == "crawler-visit") { print substr($1, 1, 16), $(i+1), $(i+2), $(i+3), ($(i+4) == "prefetch" ? "prefetch" : "page"); break } }' > "$visits"
 echo "--- 검색 로봇 방문 줄 (최근 14일, 사칭 포함): $(wc -l < "$visits")건 / 첫 줄 $(head -1 "$visits" | cut -d" " -f1) / 검색엔진별: $(awk '{ n[$2]++ } END { for (k in n) printf "%s %d  ", k, n[k] }' "$visits")"
-real_ips=""
-for ip in $(awk '$2 == "naver" && $4 != "-" { print $4 }' "$visits" | sort -u | head -80); do
-  getent hosts "$ip" 2>/dev/null | awk '{ print $2 }' | grep -qiE '\.naver\.com\.?$' && real_ips="$real_ips $ip"
-done
+# 네이버 로봇은 IP 를 수백 개 쓴다 (12/22: 3일 반에 610개 — 예전엔 80개만 확인해 진짜 로봇 대부분을 뺐다) → 동시에 확인한다
+real_ips="$(awk '$2 == "naver" && $4 != "-" { print $4 }' "$visits" | sort -u | head -3000 | xargs -r -P 20 -I{} sh -c \
+  'timeout 5 getent hosts "$1" 2>/dev/null | awk "{ print \$2 }" | grep -qiE "\.naver\.com\.?$" && echo "$1"' _ {} | tr "\n" " ")"
 naver="$(mktemp)"; trap 'rm -f "$visits" "$naver"' EXIT
 all_naver="$(mktemp)"; trap 'rm -f "$visits" "$naver" "$all_naver"' EXIT
 awk -v ips="$real_ips" 'BEGIN { split(ips, a, " "); for (i in a) ok[a[i]] = 1 } $2 == "naver" && ($4 in ok)' "$visits" > "$all_naver"
 awk '$5 != "prefetch"' "$all_naver" > "$naver"
 echo "--- 진짜 네이버 로봇: 읽은 페이지 $(wc -l < "$naver")건 + 미리받기 $(( $(wc -l < "$all_naver") - $(wc -l < "$naver") ))건 (이름만 네이버인 요청 $(( $(awk '$2 == "naver"' "$visits" | wc -l) - $(wc -l < "$all_naver") ))건 제외)"
 echo "[구역별]"; awk '{ split($3, p, "/"); k = (p[2] == "" ? "/" : "/" p[2]) (p[3] != "" && p[2] ~ /^(shop|info|blog)$/ ? "/<글·쪽>" : ""); n[k]++ } END { for (k in n) print "   " n[k], k }' "$naver" | sort -k1,1nr
-echo "[읽은 글 주소 (서로 다른 것)]"; awk '$3 ~ /^\/(shop|info|blog)\/[^\/]+$/ && $3 !~ /rss\.xml$/ { print "   " $3 }' "$naver" | sort -u | head -40
+echo "[읽은 글 주소 (서로 다른 것)]"; awk '$3 ~ /^\/(shop|info|blog)\/[^\/]+$/ && $3 !~ /rss\.xml$/ { print $3 }' "$naver" | sort | uniq -c | sort -k1,1nr > "$visits.p"; echo "   모두 $(wc -l < "$visits.p")편"; head -60 "$visits.p"; rm -f "$visits.p"
 echo "[최근 25건]"; tail -n 25 "$naver" | awk '{ print "   " $1, $3 }'
 
-# 위에서 뺀 "이름만 네이버"가 정말 남인지 — IP 대신 번호로, 역방향 이름은 끝 두 마디만 찍는다.
-# IP 를 80개까지만 확인하므로, 그보다 많으면 진짜 로봇을 놓쳤을 수 있다 → 전체 IP 수도 같이 찍는다.
-echo "--- 네이버라고 한 IP 종류: $(awk '$2 == "naver" && $4 != "-" { print $4 }' "$visits" | sort -u | wc -l)개 (확인 상한 80) / IP 없는 줄 $(awk '$2 == "naver" && $4 == "-"' "$visits" | wc -l)건"
-echo "[제외된 요청이 많은 IP 12개: 건수 · 미리받기 · 이름 · 첫 시각~끝 시각 · 많이 연 구역]"
-awk -v ips="$real_ips" 'BEGIN { split(ips, a, " "); for (i in a) ok[a[i]] = 1 } $2 == "naver" && !($4 in ok) { print $4 }' "$visits" | sort | uniq -c | sort -k1,1nr | head -12 | while read -r n ip; do
-  name="$(timeout 3 getent hosts "$ip" 2>/dev/null | awk '{ print $2; exit }' | awk -F. '{ print (NF > 1 ? $(NF-1) "." $NF : "이름 없음") }')"
-  awk -v ip="$ip" -v n="$n" -v name="${name:-이름 없음}" '$2 == "naver" && $4 == ip { if (!f) f = $1; l = $1; if ($5 == "prefetch") pre++; split($3, p, "/"); k[(p[2] == "" ? "/" : "/" p[2])]++ }
-    END { s = ""; for (j = 0; j < 4; j++) { b = ""; for (x in k) if (b == "" || k[x] > k[b]) b = x; if (b == "") break; s = s " " b "=" k[b]; delete k[b] } print "   " n, "미리 " pre + 0, name, f "~" l, s }' "$visits"
-done
+echo "--- 네이버라고 한 IP $(awk '$2 == "naver" && $4 != "-" { print $4 }' "$visits" | sort -u | wc -l)개 중 진짜 $(echo $real_ips | wc -w)개"
 echo "[날짜별 진짜 네이버가 읽은 페이지]"; awk '{ n[substr($1, 1, 10)]++ } END { for (k in n) print "   " k, n[k] }' "$naver" | sort
 echo "[진짜 네이버가 robots·사이트맵·RSS 를 가져간 시각]"; awk '$3 ~ /(robots\.txt|sitemap\.xml|rss\.xml)$/ { print "   " $1, $3 }' "$all_naver" | tail -15
+echo "[날짜별 글(쇼핑·생활·블로그) 읽은 횟수]"; awk '$3 ~ /^\/(shop|info|blog)\/[^\/]+$/ && $3 !~ /rss\.xml$/ { n[substr($1, 1, 10)]++ } END { for (k in n) print "   " k, n[k] }' "$naver" | sort
